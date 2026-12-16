@@ -244,6 +244,11 @@ func findGitRoot(dirs []string) (string, bool) {
 				absDirs[i] = abs
 			}
 		}
+		// git reports symlink-resolved roots (e.g. macOS /var -> /private/var),
+		// so resolve here too or the prefix check below never matches.
+		if resolved, err := filepath.EvalSymlinks(absDirs[i]); err == nil {
+			absDirs[i] = resolved
+		}
 	}
 
 	// Find the common git root by checking each directory's nearest repo.
@@ -256,6 +261,9 @@ func findGitRoot(dirs []string) (string, bool) {
 			if err == nil {
 				repoRoot := strings.TrimSpace(string(out))
 				repoRoot = filepath.Clean(repoRoot)
+				if resolved, err := filepath.EvalSymlinks(repoRoot); err == nil {
+					repoRoot = resolved
+				}
 				if commonRoot == "" {
 					commonRoot = repoRoot
 				} else if repoRoot != commonRoot {

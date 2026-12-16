@@ -373,6 +373,28 @@ func TestGetFilesUnderDirs_ExcludesIgnoredFiles(t *testing.T) {
 	assertFiles(t, got, []string{"myapp/base/kustomization.yaml"})
 }
 
+func TestGetFilesUnderDirs_RespectsGitignoreThroughSymlinkedPath(t *testing.T) {
+	dir := newGitFixture(t)
+	writeFile(dir, ".gitignore", "*.log\n")
+	runGit(t, dir, "add", ".gitignore")
+	runGit(t, dir, "commit", "-q", "-m", "add gitignore")
+	writeFile(dir, "app/kustomization.yaml", "apiVersion: kustomize.config.k8s.io/v1beta1\n")
+	writeFile(dir, "app/debug.log", "trace\n")
+
+	// Enter the repo via a symlink so the CWD differs textually from the
+	// symlink-resolved root git reports (as with macOS /var -> /private/var).
+	link := filepath.Join(t.TempDir(), "link")
+	if err := os.Symlink(dir, link); err != nil {
+		t.Skipf("symlinks unsupported: %v", err)
+	}
+	t.Chdir(link)
+	got, err := GetFilesUnderDirs([]string{"app"})
+	if err != nil {
+		t.Fatalf("GetFilesUnderDirs: %v", err)
+	}
+	assertFiles(t, got, []string{"app/kustomization.yaml"})
+}
+
 func TestGetFilesUnderDirs_DeduplicatesAcrossDirs(t *testing.T) {
 	dir := newGitFixture(t)
 	writeFile(dir, "second.txt", "v1\n")
