@@ -89,6 +89,7 @@ func TestRenderSensitiveClassification(t *testing.T) {
 		"rbac-readonly":    true,
 		"rbac-wildcards":   true,
 		"crb":              true,
+		"scc-broad-grants": true,
 		"sync-options":     true,
 		"named-ports":      true,
 		"podspec-defaults": true,

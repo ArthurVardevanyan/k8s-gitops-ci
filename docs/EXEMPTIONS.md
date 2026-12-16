@@ -161,7 +161,7 @@ Every check registered via `check.Register` becomes exemptable via the
 `EXEMPTIONS=(...)` **selector** mode automatically, under its own check ID
 (`check.Register` calls `exempt.RegisterExemptable(c.ID())`
 unconditionally) — so `namespace`, `psa-labels`, `rbac-readonly`,
-`rbac-wildcards`, `crb`, `sync-options`, `named-ports`, `podspec-defaults`,
+`rbac-wildcards`, `crb`, `scc-broad-grants`, `sync-options`, `named-ports`, `podspec-defaults`,
 `liveness-probe`, `readiness-probe`, and `placeholder` are all
 selector-exemptable by their own ID with no extra wiring needed.
 
@@ -171,9 +171,10 @@ exemption support to a new check" below): a check only honors
 populates `Finding.Value`/`Token` (what the annotation's value must match)
 _and_ `Finding.Annotations` (the resource's own annotations, threaded
 through from the underlying validator). Of the checks above,
-`rbac-wildcards`, `named-ports`, and `podspec-defaults` do both today
-(`Value` is the wildcarded rule field, the numeric port, and the
-joined missing-fields list, respectively). `namespace`, `psa-labels`,
+`rbac-wildcards`, `scc-broad-grants`, `named-ports`, and `podspec-defaults`
+do both today (`Value` is the wildcarded rule field, the broad
+group/user name, the numeric port, and the joined missing-fields list,
+respectively). `namespace`, `psa-labels`,
 `rbac-readonly`, `crb`, and `sync-options` don't populate either (no
 `Value`/`Token`/`Annotations` set on their findings), so annotation
 mode and `value=`/`match=` selectors don't work for them — only
@@ -215,6 +216,7 @@ All check IDs that consist of multiple words use **kebab-case**
 | `named-ports`      | word-word             |
 | `sync-options`     | word-word             |
 | `rbac-wildcards`   | acronym-word          |
+| `scc-broad-grants` | acronym-word-word     |
 | `large-file`       | word-word             |
 | `kubeconform`      | single word           |
 | `namespace`        | single word           |
