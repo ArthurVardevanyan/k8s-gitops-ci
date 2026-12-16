@@ -27,7 +27,7 @@ outside the repo, or you need to exempt a whole directory.
 ## Complete table of exemptable check IDs
 
 Every check registered via `check.Register` (`namespace`, `psa-labels`,
-`rbac-readonly`, `rbac-wildcards`, `crb`, `sync-options`, `image-checksum`,
+`rbac-readonly`, `rbac-wildcards`, `crb`, `scc-broad-grants`, `sync-options`, `image-checksum`,
 `named-ports`, `podspec-defaults`, `placeholder`, `liveness-probe`,
 `readiness-probe`) becomes exemptable via the **selector** mode
 automatically (under its own ID). The large file check (`large-file`) and
@@ -39,27 +39,28 @@ Annotation-mode support is separate: a check only honors
 `gitops-ci.k8s.io/exempt-<id>` if it sets both `Finding.Value` **and**
 `Finding.Annotations` on its findings (see [Value vs. Token](../../../docs/EXEMPTIONS.md#value-vs-token)).
 
-| ID                                                | Annotation mode? | What the annotation or `value=` must equal                                                |
-| ------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------- |
-| `image-checksum`                                  | yes              | The exact image reference (report's `Image` column)                                       |
-| `cluster-name`                                    | yes              | The foreign cluster-name token (report's `Value` column)                                  |
-| `project-ref`                                     | yes              | The foreign project number or project ID                                                  |
-| `rbac-wildcards`                                  | yes              | One or more wildcarded rule fields, comma-separated (`verbs,resources`)                   |
-| `named-ports`                                     | yes              | The numeric port as a string                                                              |
-| `podspec-defaults`                                | yes              | The joined missing-fields list (e.g. `securityContext, resources.requests`)               |
-| `namespace`                                       | no               | — (selector-only: `kind`/`name`/`file`)                                                   |
-| `psa-labels`                                      | no               | — (selector-only)                                                                         |
-| `rbac-readonly`                                   | no               | — (selector-only)                                                                         |
-| `crb`                                             | no               | — (selector-only)                                                                         |
-| `sync-options`                                    | no               | — (selector-only: `kind`/`name`/`file`)                                                   |
-| `placeholder`                                     | no               | — (selector-only; `value=`/`match=` match the flagged token)                              |
-| `liveness-probe`                                  | no               | — (selector-only: `kind`/`name`/`file`)                                                   |
-| `readiness-probe`                                 | no               | — (selector-only: `kind`/`name`/`file`)                                                   |
-| `kubeconform`                                     | no               | — (file-level only: `file=`)                                                              |
-| `large-file`                                      | no               | — (file-level only: `file=`)                                                              |
-| `cel`                                             | **never**        | Deliberately non-exemptable (API server enforces `x-kubernetes-validations` at admission) |
-| `cluster-identity`                                | **never**        | Deliberately non-exemptable (infraID mismatch, invalid JSON)                              |
-| `<family>/<category>/<rule>` (runtime validation) | **never**        | Deliberately non-exemptable — see below                                                   |
+| ID                                                | Annotation mode? | What the annotation or `value=` must equal                                                                  |
+| ------------------------------------------------- | ---------------- | ----------------------------------------------------------------------------------------------------------- |
+| `image-checksum`                                  | yes              | The exact image reference (report's `Image` column)                                                         |
+| `cluster-name`                                    | yes              | The foreign cluster-name token (report's `Value` column)                                                    |
+| `project-ref`                                     | yes              | The foreign project number or project ID                                                                    |
+| `rbac-wildcards`                                  | yes              | One or more wildcarded rule fields, comma-separated (`verbs,resources`)                                     |
+| `scc-broad-grants`                                | yes              | One or more broad SCC group/user names, comma-separated (`system:authenticated,system:serviceaccounts:app`) |
+| `named-ports`                                     | yes              | The numeric port as a string                                                                                |
+| `podspec-defaults`                                | yes              | The joined missing-fields list (e.g. `securityContext, resources.requests`)                                 |
+| `namespace`                                       | no               | — (selector-only: `kind`/`name`/`file`)                                                                     |
+| `psa-labels`                                      | no               | — (selector-only)                                                                                           |
+| `rbac-readonly`                                   | no               | — (selector-only)                                                                                           |
+| `crb`                                             | no               | — (selector-only)                                                                                           |
+| `sync-options`                                    | no               | — (selector-only: `kind`/`name`/`file`)                                                                     |
+| `placeholder`                                     | no               | — (selector-only; `value=`/`match=` match the flagged token)                                                |
+| `liveness-probe`                                  | no               | — (selector-only: `kind`/`name`/`file`)                                                                     |
+| `readiness-probe`                                 | no               | — (selector-only: `kind`/`name`/`file`)                                                                     |
+| `kubeconform`                                     | no               | — (file-level only: `file=`)                                                                                |
+| `large-file`                                      | no               | — (file-level only: `file=`)                                                                                |
+| `cel`                                             | **never**        | Deliberately non-exemptable (API server enforces `x-kubernetes-validations` at admission)                   |
+| `cluster-identity`                                | **never**        | Deliberately non-exemptable (infraID mismatch, invalid JSON)                                                |
+| `<family>/<category>/<rule>` (runtime validation) | **never**        | Deliberately non-exemptable — see below                                                                     |
 
 **Runtime-validation check IDs are never exemptable.** Any ID of the form
 `<family>/<category>/<rule>` (e.g.
@@ -244,6 +245,19 @@ export EXEMPTIONS=(
   "check=image-checksum,value=registry.example.com/app:latest"
 )
 ```
+
+### Exempt an intentional platform-wide SCC from scc-broad-grants
+
+```yaml
+# e.g. a re-declared default restricted SCC that is meant for everyone
+metadata:
+  annotations:
+    gitops-ci.k8s.io/exempt-scc-broad-grants: "system:authenticated"
+```
+
+Or by selector: `"check=scc-broad-grants,kind=SecurityContextConstraints,name=restricted"`.
+Only exempt SCCs that are genuinely meant for every identity; a workload SCC
+should be granted to its own ServiceAccount instead.
 
 ### Exempt a CRD-backed resource from sync-options
 

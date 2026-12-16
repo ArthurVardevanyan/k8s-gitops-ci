@@ -443,3 +443,40 @@ spec:
 		t.Errorf("expected an audit-trail entry for the exempted podspec-defaults finding, got %+v", res.Exempted)
 	}
 }
+
+func TestSCCBroadGrantsCheck_AnnotationExemptionEndToEnd(t *testing.T) {
+	dir := t.TempDir()
+	data := `apiVersion: security.openshift.io/v1
+kind: SecurityContextConstraints
+metadata:
+  name: restricted
+  annotations:
+    gitops-ci.k8s.io/exempt-scc-broad-grants: "system:authenticated"
+groups:
+  - system:authenticated
+  - system:serviceaccounts:app
+`
+	f := filepath.Join(dir, "scc.yaml")
+	if err := os.WriteFile(f, []byte(data), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	res := runDocChecks([]string{f}, nil, nil, 1, nil)
+	var remaining []string
+	for _, finding := range res.Findings {
+		if finding.CheckID == "scc-broad-grants" {
+			remaining = append(remaining, finding.Value)
+		}
+	}
+	if len(remaining) != 1 || remaining[0] != "system:serviceaccounts:app" {
+		t.Errorf("expected only the non-exempted group to remain, got %v", remaining)
+	}
+	found := false
+	for _, ex := range res.Exempted {
+		if ex.CheckID == "scc-broad-grants" {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected an audit-trail entry for the exempted finding, got %+v", res.Exempted)
+	}
+}

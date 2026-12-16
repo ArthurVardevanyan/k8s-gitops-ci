@@ -45,6 +45,7 @@ package map; this is the detailed, step-by-step reference.
       - [`rbac-readonly`](#rbac-readonly)
       - [`rbac-wildcards`](#rbac-wildcards)
       - [`crb`](#crb)
+      - [`scc-broad-grants`](#scc-broad-grants)
       - [`sync-options`](#sync-options)
       - [`image-checksum`](#image-checksum)
       - [`image-fqdn`](#image-fqdn)
@@ -934,6 +935,7 @@ automatically exemptable via its own check ID (see
 | `rbac-readonly`    | `pkg/validator/static/rbac`        | Doc     | A `ClusterRole` carrying an aggregate-to-view/cluster-reader label only grants read-only verbs (with a narrow, exact-match allowlist for a handful of known exceptions)                                                                                                                                                                                                                                                                               |
 | `rbac-wildcards`   | `pkg/validator/static/rbac`        | Doc     | No `"*"` in `verbs`/`resources`/`apiGroups` on `Role`/`ClusterRole`                                                                                                                                                                                                                                                                                                                                                                                   |
 | `crb`              | `pkg/validator/static/crb`         | Doc     | `ClusterRoleBinding` subject namespace sanity                                                                                                                                                                                                                                                                                                                                                                                                         |
+| `scc-broad-grants` | `pkg/validator/static/scc`         | Doc     | OpenShift `SecurityContextConstraints` are not granted to every identity (`system:authenticated`, `system:serviceaccounts[:<ns>]`, `system:anonymous`, ...) via `groups`/`users`                                                                                                                                                                                                                                                                      |
 | `sync-options`     | `pkg/validator/static/syncopts`    | Doc     | Non-builtin API-group resources carry the ArgoCD `SkipDryRunOnMissingResource=true` sync-options annotation (builtin/core groups and OpenShift/OKD-exclusive API groups — e.g. `route.openshift.io`, `config.openshift.io` — are always exempt; OpenShift-_default_-but-portable groups that also ship on non-OpenShift clusters — e.g. Prometheus Operator, OLM, Gateway API, Multus/OVN-Kubernetes CNI — are only exempt with `--assume-openshift`) |
 | `image-checksum`   | `pkg/validator/static/image`       | Doc     | Every OCI image reference is pinned to a `sha256:` digest, not just a tag                                                                                                                                                                                                                                                                                                                                                                             |
 | `image-fqdn`       | `pkg/validator/static/image`       | Doc     | Every OCI image reference uses an explicit, fully-qualified registry host (no bare shortnames such as `nginx:latest`)                                                                                                                                                                                                                                                                                                                                 |
@@ -1675,6 +1677,37 @@ No `"*"` in `verbs`/`resources`/`apiGroups` on `Role`/`ClusterRole`.
 `ClusterRoleBinding` subject namespace sanity.
 
 - **Package:** `pkg/validator/static/crb`
+- **Scope:** Doc
+
+#### `scc-broad-grants`
+
+An OpenShift `SecurityContextConstraints` (`security.openshift.io/*`)
+must not list a cluster-wide or namespace-wide identity in `groups` or
+`users`. Such a grant makes the SCC available to every user/workload it
+covers, not just the ServiceAccount it was written for (a custom SCC with
+a `priority` can then even be picked over the default one). Flagged by
+default:
+
+- `groups`: `system:authenticated`, `system:authenticated:oauth`,
+  `system:unauthenticated`, `system:serviceaccounts`, and any
+  `system:serviceaccounts:<namespace>`
+- `users`: `system:anonymous`, `*`
+
+The lists are exported package vars (`scc.BroadGroups`,
+`scc.BroadGroupPrefixes`, `scc.BroadUsers`) so a consumer can adjust them
+at startup. Grant SCCs to a specific ServiceAccount instead (RBAC `use`
+verb on the SCC, or `users: [system:serviceaccount:<ns>:<sa>]`).
+
+Exemptable by annotation (value is the offending group/user,
+comma-separated for several) for intentional platform-wide SCCs:
+
+```yaml
+metadata:
+  annotations:
+    gitops-ci.k8s.io/exempt-scc-broad-grants: "system:authenticated"
+```
+
+- **Package:** `pkg/validator/static/scc`
 - **Scope:** Doc
 
 #### `sync-options`

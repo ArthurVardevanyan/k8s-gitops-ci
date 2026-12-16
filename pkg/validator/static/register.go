@@ -40,6 +40,7 @@ func RegisterAll() {
 	check.Register(RBACReadonlyCheck{})
 	check.Register(RBACWildcardCheck{})
 	check.Register(CRBCheck{})
+	check.Register(SCCBroadGrantsCheck{})
 	check.Register(SyncOptsCheck{})
 	check.Register(ImageCheck{})
 	check.Register(ImageFQDNCheck{})

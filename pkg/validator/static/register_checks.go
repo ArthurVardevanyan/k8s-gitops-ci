@@ -17,6 +17,7 @@ import (
 	"github.com/ArthurVardevanyan/k8s-gitops-ci/pkg/validator/static/probes"
 	"github.com/ArthurVardevanyan/k8s-gitops-ci/pkg/validator/static/psa"
 	"github.com/ArthurVardevanyan/k8s-gitops-ci/pkg/validator/static/rbac"
+	"github.com/ArthurVardevanyan/k8s-gitops-ci/pkg/validator/static/scc"
 	"github.com/ArthurVardevanyan/k8s-gitops-ci/pkg/validator/static/syncopts"
 )
 
@@ -140,6 +141,32 @@ func (CRBCheck) CheckDoc(data []byte, source string) []check.Finding {
 		out = append(out, check.Finding{
 			CheckID: "crb", File: e.File,
 			Kind: e.Kind, Name: e.Name, Message: e.Message,
+		})
+	}
+	return out
+}
+
+// ── scc-broad-grants ──────────────────────────────────────────────────────────
+
+type SCCBroadGrantsCheck struct{}
+
+func (SCCBroadGrantsCheck) ID() string            { return "scc-broad-grants" }
+func (SCCBroadGrantsCheck) Title() string         { return "SCC Broad Grants" }
+func (SCCBroadGrantsCheck) Section() string       { return "resource-compliance" }
+func (SCCBroadGrantsCheck) Blocking() bool        { return true }
+func (SCCBroadGrantsCheck) Scope() check.Scope    { return check.ScopeDoc }
+func (SCCBroadGrantsCheck) RenderSensitive() bool { return true }
+func (SCCBroadGrantsCheck) CheckDoc(data []byte, source string) []check.Finding {
+	errs := scc.ValidateBytes(data, source)
+	out := make([]check.Finding, 0, len(errs))
+	for _, e := range errs {
+		out = append(out, check.Finding{
+			CheckID: "scc-broad-grants", File: e.File,
+			Kind: e.Kind, Name: e.Name, Path: e.Field,
+			Message:                e.Message,
+			Value:                  e.Subject,
+			Annotations:            e.Annotations,
+			ExemptAnnotationValues: []string{e.Subject},
 		})
 	}
 	return out

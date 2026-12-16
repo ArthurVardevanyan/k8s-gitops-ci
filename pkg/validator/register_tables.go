@@ -19,6 +19,7 @@ const (
 	IDRBACReadonly = "rbac-readonly"
 	IDSyncOptions  = "sync-options"
 	IDCRB          = "crb"
+	IDSCCBroad     = "scc-broad-grants"
 	IDNamedPorts   = "named-ports"
 	IDPlaceholder  = "placeholder"
 )
@@ -35,6 +36,7 @@ var complianceCheckOrder = []string{
 	IDPSALabels,
 	IDRBACWildcard,
 	IDCRB,
+	IDSCCBroad,
 	IDRBACReadonly,
 	IDNamespace,
 	IDSyncOptions,
@@ -201,6 +203,18 @@ var checkTableSpecs = map[string]check.TableSpec{
 		Columns: []check.Column{
 			{Header: "Kind", Cell: func(f check.Finding) string { return f.Kind }},
 			{Header: "Name", Cell: func(f check.Finding) string { return f.Name }},
+			{Header: "Issue", Cell: func(f check.Finding) string { return f.Message }},
+		},
+		SourceKey:   func(f check.Finding) (string, string) { return f.Kind, f.Name },
+		ResourceKey: kindNameKey,
+	},
+	"scc-broad-grants": {
+		Title:    "SCC Broad Grants",
+		Preamble: "SecurityContextConstraints granted to every authenticated identity or every ServiceAccount instead of a specific workload.",
+		Columns: []check.Column{
+			{Header: "Kind", Cell: func(f check.Finding) string { return f.Kind }},
+			{Header: "Name", Cell: func(f check.Finding) string { return f.Name }},
+			{Header: "Field", Cell: func(f check.Finding) string { return f.Path }},
 			{Header: "Issue", Cell: func(f check.Finding) string { return f.Message }},
 		},
 		SourceKey:   func(f check.Finding) (string, string) { return f.Kind, f.Name },

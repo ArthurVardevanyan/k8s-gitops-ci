@@ -117,7 +117,7 @@ of the flow above:
 - **Resource Compliance:** `pkg/validator/check` (the registry engine),
   `pkg/validator/exempt` (the unified exemption framework — see
   [EXEMPTIONS.md](EXEMPTIONS.md)), and one package per validator
-  (`namespace`, `psa`, `rbac`, `crb`, `syncopts`, `image`, `namedport`,
+  (`namespace`, `psa`, `rbac`, `crb`, `scc`, `syncopts`, `image`, `namedport`,
   `podspec`, `placeholder`, `clusterid`).
 - **Runtime Validation (admission rules):**
   `pkg/validator/runtime` (shared `Check`/`Finding` types and the adapter
