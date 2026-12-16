@@ -60,8 +60,13 @@ func ValidateBytes(data []byte, source string) []ValidationError {
 	for {
 		var doc yaml.Node
 		if err := dec.Decode(&doc); err != nil {
-			if errors.Is(err, io.EOF) {
-				break
+			if !errors.Is(err, io.EOF) && bytes.Contains(data, []byte("SecurityContextConstraints")) {
+				// yaml.v3 cannot resume after a decode error, so surface it
+				// rather than silently reporting the remaining documents clean.
+				errs = append(errs, ValidationError{
+					File: source, Kind: "(unparsed)", Name: "(unparsed)", Field: "yaml",
+					Message: fmt.Sprintf("could not parse YAML; remaining documents were not checked for broad SCC grants: %v", err),
+				})
 			}
 			break
 		}

@@ -111,6 +111,41 @@ groups:
 	}
 }
 
+func TestValidateBytes_ParseErrorSurfaced(t *testing.T) {
+	doc := `apiVersion: security.openshift.io/v1
+kind: SecurityContextConstraints
+metadata:
+  name: app-scc
+groups:
+  - system:authenticated
+---
+kind: [unterminated
+---
+apiVersion: security.openshift.io/v1
+kind: SecurityContextConstraints
+metadata:
+  name: later-scc
+groups:
+  - system:authenticated
+`
+	errs := ValidateBytes([]byte(doc), "scc.yaml")
+	if len(errs) != 2 {
+		t.Fatalf("expected the first finding plus a parse-error finding, got %v", errs)
+	}
+	if errs[0].Subject != "system:authenticated" {
+		t.Errorf("first finding = %+v", errs[0])
+	}
+	if errs[1].Field != "yaml" || errs[1].Subject != "" {
+		t.Errorf("expected a non-exemptable parse-error finding, got %+v", errs[1])
+	}
+}
+
+func TestValidateBytes_ParseErrorIgnoredForNonSCCFile(t *testing.T) {
+	if errs := ValidateBytes([]byte("kind: [unterminated\n"), "cm.yaml"); len(errs) != 0 {
+		t.Errorf("expected no findings for a non-SCC file, got %v", errs)
+	}
+}
+
 func TestValidateBytes_AnnotationsThreaded(t *testing.T) {
 	doc := `apiVersion: security.openshift.io/v1
 kind: SecurityContextConstraints
