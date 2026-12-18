@@ -211,20 +211,39 @@ func TestComposeLintingSection_AllPassedStillShowsFullBreakdown(t *testing.T) {
 		{Name: "shellcheck", Status: StatusPassed},
 		{Name: "golangci", Status: StatusPassed},
 	}
-	s := ComposeLintingSection(outcomes, map[string]string{}, "")
+	s := ComposeLintingSection(outcomes, map[string]string{}, "", ComposeKubeconformSection(KubeconformSectionOptions{Raw: &kubeconform.Result{Valid: 4}, Rendered: &kubeconform.Result{Valid: 290}, PassDepth: 2}))
 	if s.Status == StatusError {
 		t.Errorf("expected no error section")
 	}
-	for _, name := range []string{"Markdownlint", "Prettier", "Shellcheck", "golangci-lint"} {
+	for _, name := range []string{"Markdownlint", "Prettier", "Shellcheck", "golangci-lint", "Kubeconform", "Raw files", "Rendered overlays"} {
 		if !strings.Contains(s.Body, name) {
-			t.Errorf("expected every linter to always render its own sub-dropdown, missing %q in:\n%s", name, s.Body)
+			t.Errorf("expected every linter and the Kubeconform child (with its per-pass sub-dropdowns) to always render, missing %q in:\n%s", name, s.Body)
 		}
-	}
-	if strings.Contains(s.Body, "Kubeconform") {
-		t.Errorf("expected kubeconform to live in its own combined section, not Linting, got:\n%s", s.Body)
 	}
 	if !strings.Contains(s.Body, "No markdown files changed.") {
 		t.Errorf("expected the skipped markdownlint note to render, got:\n%s", s.Body)
+	}
+}
+
+// TestComposeLintingSection_KubeconformChildRollsUp guards that a failing
+// Kubeconform child (either schema pass) rolls the whole Linting section up
+// to ❌ - the failure stays attributable to one pass via the depth-2
+// sub-dropdown, but the top-level verdict never hides it.
+func TestComposeLintingSection_KubeconformChildRollsUp(t *testing.T) {
+	t.Parallel()
+	outcomes := []CheckOutcome{
+		{Name: "markdownlint", Status: StatusPassed},
+		{Name: "prettier", Status: StatusPassed},
+		{Name: "shellcheck", Status: StatusPassed},
+		{Name: "golangci", Status: StatusPassed},
+	}
+	s := ComposeLintingSection(outcomes, map[string]string{}, "",
+		ComposeKubeconformSection(KubeconformSectionOptions{Rendered: &kubeconform.Result{Valid: 2, Invalid: 1, Details: []kubeconform.FileResult{{Filename: "widget.yaml", Status: "invalid", Errors: []string{"boom"}}}}, PassDepth: 2}))
+	if s.Status != StatusError {
+		t.Errorf("expected the failing Kubeconform child to roll Linting up to %v, got %v", StatusError, s.Status)
+	}
+	if !strings.Contains(s.Body, "widget.yaml") {
+		t.Errorf("expected the failing pass' details in the Linting body, got:\n%s", s.Body)
 	}
 }
 
@@ -251,9 +270,11 @@ func TestComposeStaticChecksSection(t *testing.T) {
 }
 
 // TestComposeKubeconformSection covers the combined raw+rendered Kubeconform
-// section: one heading, two per-pass sub-dropdowns, parent status inheriting
-// the worst pass, the caller-supplied rendered "not run" reason, and the
-// disabled case staying visible instead of vanishing.
+// child of Linting: two per-pass sub-dropdowns at the caller-supplied depth
+// (so it nests as Linting → Kubeconform → pass), parent status inheriting
+// the worst pass, the caller-supplied rendered "not run" reason, the
+// tool-level raw-failure result, and the disabled case staying visible (as a
+// flat child summary) instead of vanishing.
 func TestComposeKubeconformSection(t *testing.T) {
 	t.Parallel()
 	tests := []struct {
@@ -262,6 +283,7 @@ func TestComposeKubeconformSection(t *testing.T) {
 		rendered         *kubeconform.Result
 		disabled         bool
 		renderedNotRun   string
+		passDepth        int // 0 means the default of 2 applied in the loop
 		wantStatus       SectionStatus
 		wantBodyContains []string
 		wantBodyLacks    []string
@@ -280,6 +302,14 @@ func TestComposeKubeconformSection(t *testing.T) {
 			},
 			// The generic reason must not leak when the caller says otherwise.
 			wantBodyLacks: []string{"no rendered overlays to validate"},
+		},
+		{
+			name:             "caller-supplied depth wins (passDepth 1 = first-level indent only)",
+			raw:              &kubeconform.Result{Valid: 1},
+			passDepth:        1,
+			wantStatus:       StatusPassed,
+			wantBodyContains: []string{"Raw files"},
+			wantBodyLacks:    []string{summaryIndent(2)},
 		},
 		{
 			name:             "raw tool-level failure renders an errored child, not 'Not run.'",
@@ -326,22 +356,49 @@ func TestComposeKubeconformSection(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			t.Parallel()
-			s := ComposeKubeconformSection(KubeconformSectionOptions{Raw: tt.raw, Rendered: tt.rendered, Disabled: tt.disabled, RenderedNotRun: tt.renderedNotRun})
+			passDepth := tt.passDepth
+			if passDepth == 0 {
+				passDepth = 2
+			}
+			s := ComposeKubeconformSection(KubeconformSectionOptions{Raw: tt.raw, Rendered: tt.rendered, Disabled: tt.disabled, RenderedNotRun: tt.renderedNotRun, PassDepth: passDepth})
 			if s.Name != SectionKubeconform {
 				t.Errorf("expected section name %q, got %q", SectionKubeconform, s.Name)
 			}
 			if s.Status != tt.wantStatus {
 				t.Errorf("expected status %v, got %v (body:\n%s)", tt.wantStatus, s.Status, s.Body)
 			}
+			// What renderSubDropdown would show under Linting: the Body when
+			// present, else the flat Summary (the disabled child).
+			content := s.Body
+			if content == "" {
+				content = s.Summary
+			}
 			for _, want := range tt.wantBodyContains {
-				if !strings.Contains(s.Body, want) {
-					t.Errorf("expected body to contain %q, got:\n%s", want, s.Body)
+				if !strings.Contains(content, want) {
+					t.Errorf("expected content to contain %q, got:\n%s", want, content)
 				}
 			}
 			for _, lacks := range tt.wantBodyLacks {
-				if strings.Contains(s.Body, lacks) {
-					t.Errorf("expected body NOT to contain %q, got:\n%s", lacks, s.Body)
+				if strings.Contains(content, lacks) {
+					t.Errorf("expected content NOT to contain %q, got:\n%s", lacks, content)
 				}
+			}
+			if tt.disabled {
+				if s.Body != "" {
+					t.Errorf("expected the disabled child to be flat (Summary only, no Body), got:\n%s", s.Body)
+				}
+				return
+			}
+			// The pass children must render at exactly the caller-supplied
+			// depth, so that once renderSubDropdown embeds this child at
+			// depth 1 inside Linting (PassDepth 2), the nesting mirrors
+			// Linting → Kubeconform → pass - and a caller asking for a
+			// shallower depth doesn't get the old baked-in depth 2.
+			if !strings.Contains(s.Body, summaryIndent(passDepth)) {
+				t.Errorf("expected pass children to render at depth %d (%q prefix), got:\n%s", passDepth, summaryIndent(passDepth), s.Body)
+			}
+			if passDepth < 2 && strings.Contains(s.Body, summaryIndent(passDepth+1)) {
+				t.Errorf("expected no indent deeper than the requested depth %d in:\n%s", passDepth, s.Body)
 			}
 		})
 	}

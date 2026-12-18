@@ -383,14 +383,16 @@ func runLintAndStaticChecks(changed []string, opts Options, res *Result, log *lo
 		lintMu.Unlock()
 	}
 
-	// kubeconform runs concurrently with the other lint steps but no longer
-	// feeds the Linting section: its raw result is stashed here and, together
-	// with the post-build pass' result (carried on res.RenderedKubeconform),
-	// composed into the single standalone "Kubeconform" section after
-	// lintWg.Wait() below - one heading for the tool instead of the previous
-	// "Linting → Kubeconform" sub-check plus a separate "Kubeconform
-	// (Rendered)" top-level section. The shared lintWg keeps it concurrent
-	// with the other linters; only the report aggregation changed.
+	// kubeconform runs concurrently with the other lint steps but is no
+	// longer a flat lint sub-check: its raw result is stashed here and,
+	// together with the post-build pass' result (carried on
+	// res.RenderedKubeconform), composed into the combined "Kubeconform"
+	// child of the Linting section after lintWg.Wait() below - one heading
+	// for the tool (with Raw files / Rendered overlays sub-dropdowns)
+	// instead of the previous flat "Linting → Kubeconform" sub-check plus a
+	// separate "Kubeconform (Rendered)" top-level section. The shared lintWg
+	// keeps it concurrent with the other linters; only the report shape
+	// changed.
 	var kubeconformDisabled bool
 	var rawKubeconform *kubeconform.Result
 	if stepEnabled(stepKubeconform, disabled, enabled) {
@@ -476,10 +478,10 @@ func runLintAndStaticChecks(changed []string, opts Options, res *Result, log *lo
 			var kcRes *kubeconform.Result
 			// A tool-level failure (only kubeconform validator construction
 			// can fail here) must never masquerade as a clean run or a
-			// legitimate skip: record it as blocking (the same "didn't
-			// actually check ≠ clean run" convention as every lint-step CLI
-			// wrapper) and synthesize an error-carrying result so the "Raw
-			// files" child renders ❌ with the cause instead of "Not run."
+			// legitimate skip: record it as blocking (the same convention
+			// behind every lint-step CLI wrapper's hard-fail) and synthesize
+			// an error-carrying result so the "Raw files" child renders ❌
+			// with the cause instead of "Not run."
 			r, err := kubeconform.ValidateFiles(yamlFiles, kcOpts)
 			if err != nil {
 				sl.ErrorInSection(SectionKubeconform, "kubeconform raw pass failed: %s", err)
@@ -497,8 +499,8 @@ func runLintAndStaticChecks(changed []string, opts Options, res *Result, log *lo
 				kcRes = r
 			}
 			// Timing stays under the Linting phase on purpose: the raw pass
-			// runs concurrently inside the lint phase's wall time (only the
-			// report section moved to the standalone Kubeconform heading).
+			// runs concurrently inside the lint phase's wall time (the
+			// combined report section nests under Linting as a child).
 			tc.RecordStep("Linting", "kubeconform", time.Since(start))
 			lintMu.Lock()
 			rawKubeconform = kcRes
@@ -510,12 +512,13 @@ func runLintAndStaticChecks(changed []string, opts Options, res *Result, log *lo
 
 	lintWg.Wait()
 
-	res.Sections = append(res.Sections, ComposeLintingSection(lintOutcomes, lintReports, opts.Providers.BinaryName()))
-
-	// The combined Kubeconform section: this phase's raw result plus the
-	// post-build pass' result stashed by runBuildAndPostBuild (RunAll runs
-	// that phase before this one, so it's always present in non-lint-only
-	// runs when the rendered pass ran; nil under --lint-only otherwise).
+	// The combined Kubeconform child of Linting: this phase's raw result
+	// plus the post-build pass' result stashed by runBuildAndPostBuild
+	// (RunAll runs that phase before this one, so it's always present in
+	// non-lint-only runs when the rendered pass ran; nil under --lint-only
+	// otherwise). It renders as Linting → Kubeconform → (Raw files /
+	// Rendered overlays); a failing pass rolls Linting up to ❌ while the
+	// per-pass sub-dropdown keeps the failure attributable to one pass.
 	lintMu.Lock()
 	rawKC := rawKubeconform
 	lintMu.Unlock()
@@ -525,12 +528,18 @@ func runLintAndStaticChecks(changed []string, opts Options, res *Result, log *lo
 		// output by construction - not because the changeset lacked overlays.
 		renderedNotRun = "Not run (--lint-only: no Build YAML phase, nothing rendered to validate)."
 	}
-	res.Sections = append(res.Sections, ComposeKubeconformSection(KubeconformSectionOptions{
-		Raw:            rawKC,
-		Rendered:       res.RenderedKubeconform,
-		Disabled:       kubeconformDisabled,
-		RenderedNotRun: renderedNotRun,
-	}))
+	res.Sections = append(res.Sections, ComposeLintingSection(
+		lintOutcomes, lintReports, opts.Providers.BinaryName(),
+		ComposeKubeconformSection(KubeconformSectionOptions{
+			Raw:            rawKC,
+			Rendered:       res.RenderedKubeconform,
+			Disabled:       kubeconformDisabled,
+			RenderedNotRun: renderedNotRun,
+			// This section embeds one level under top-level Linting, so its
+			// pass children render as Linting → Kubeconform → pass.
+			PassDepth: 2,
+		}),
+	))
 	tc.Record("Linting", time.Since(lintStart), true)
 
 	// ── static checks ────────────────────────────────────────────────────────
