@@ -899,7 +899,7 @@ func runBuildAndPostBuild(changed []string, opts Options, res *Result, log *logg
 			log.Info("kubeconform (rendered): %s", renderedKc.Summary())
 			res.Sections = append(res.Sections, ComposeKubeconformRenderedSection(renderedKc))
 			if renderedKc.Invalid > 0 || renderedKc.Errors > 0 {
-				log.ErrorInSection("Kubeconform (Rendered)", "%s", renderedKc.Summary())
+				log.ErrorInSection(SectionKubeconformRendered, "%s", renderedKc.Summary())
 			}
 		}
 

@@ -1146,12 +1146,20 @@ func ComposeKyvernoSection(body string) ReportSection {
 	return ReportSection{Name: "Kyverno Policies", Status: StatusError, Body: body}
 }
 
+// SectionKubeconformRendered is the report-section name for the rendered
+// schema-validation pass, shared by its producer
+// (ComposeKubeconformRenderedSection), its blocking ErrorInSection call
+// site (phases.go), and the PR comment whitelist (pkg/pipeline). The bug
+// this guards is exactly that producer/consumer pair drifting apart, so
+// every reference uses this constant instead of spelling the literal.
+const SectionKubeconformRendered = "Kubeconform (Rendered)"
+
 // ComposeKubeconformRenderedSection renders schema-validation results over the
 // AVP/Helm-rendered overlay output (see validateRenderedOverlays). Invalid/error
 // counts gate with ❌; otherwise it passes with a compact summary. Non-manifest
 // skips surface as an informational note so they're never silent.
 func ComposeKubeconformRenderedSection(res *kubeconform.Result) ReportSection {
-	const name = "Kubeconform (Rendered)"
+	const name = SectionKubeconformRendered
 	if res == nil {
 		return ReportSection{Name: name, Status: StatusPassed, Body: "No rendered overlays to validate."}
 	}

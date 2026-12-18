@@ -638,7 +638,7 @@ func composeSections(res *Result, opts Options) []validator.ReportSection {
 	// found nothing" rather than "this phase never ran for this request" - so
 	// each is appended only when actually present in res.ValidatorResult.Sections.
 	for _, name := range []string{
-		"Kustomize Build", "Kubeconform (Rendered)", "Scaffold Validation", "Scaffold Drift Protection",
+		"Kustomize Build", validator.SectionKubeconformRendered, "Scaffold Validation", "Scaffold Drift Protection",
 		"Resource Compliance", "Runtime Validation", "NetworkAttachmentDefinition Validation", "Kyverno Policies",
 	} {
 		if s, ok := validatorSection(res.ValidatorResult, name); ok {

@@ -1257,14 +1257,14 @@ func TestComposeSections_ReusesKubeconformRenderedSection(t *testing.T) {
 	res := &Result{
 		ValidatorResult: &validator.Result{
 			Sections: []validator.ReportSection{
-				{Name: "Kubeconform (Rendered)", Body: "real rendered kubeconform body", Status: validator.StatusError},
+				{Name: validator.SectionKubeconformRendered, Body: "real rendered kubeconform body", Status: validator.StatusError},
 			},
 		},
 	}
 	sections := composeSections(res, Options{})
 	var found *validator.ReportSection
 	for i := range sections {
-		if sections[i].Name == "Kubeconform (Rendered)" {
+		if sections[i].Name == validator.SectionKubeconformRendered {
 			found = &sections[i]
 		}
 	}

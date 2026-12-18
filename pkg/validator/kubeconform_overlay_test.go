@@ -221,7 +221,7 @@ spec:
 	}
 	found := false
 	for _, name := range res.Logger.FailedSections() {
-		if name == "Kubeconform (Rendered)" {
+		if name == SectionKubeconformRendered {
 			found = true
 		}
 	}
@@ -230,7 +230,7 @@ spec:
 	}
 	var kc ReportSection
 	for _, s := range res.Sections {
-		if s.Name == "Kubeconform (Rendered)" {
+		if s.Name == SectionKubeconformRendered {
 			kc = s
 		}
 	}
