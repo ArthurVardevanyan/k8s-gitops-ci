@@ -53,7 +53,7 @@ func TestValidateRenderedOverlays_Empty(t *testing.T) {
 }
 
 // TestValidateRenderedOverlays_InvalidFlagged verifies schema failures surface
-// in the result so the "Kubeconform (Rendered)" section can gate on them.
+// in the result so the combined "Kubeconform" section can gate on them.
 func TestValidateRenderedOverlays_InvalidFlagged(t *testing.T) {
 	t.Parallel()
 	rendered := []renderedOverlay{
@@ -143,12 +143,11 @@ func TestKubeconformSchemaOpts_LazyExtract(t *testing.T) {
 }
 
 // TestRunAll_RenderedKubeconformFailureBlocks guards the real bug behind a
-// downstream false-green: runBuildAndPostBuild composed the StatusError
-// "Kubeconform (Rendered)" section for invalid rendered manifests but never
-// called log.ErrorInSection for it (unlike the raw Linting "Kubeconform"
-// sub-check), so res.Logger.HasFailures() - and thus Result.Failed() and the
-// "pipeline" exit code - stayed false even with a visibly-❌ section in the
-// report. The raw pass deliberately excludes overlay-covered files because
+// downstream false-green: runBuildAndPostBuild rendered the StatusError for
+// invalid rendered manifests but never called log.ErrorInSection for it
+// (unlike the raw pass), so res.Logger.HasFailures() - and thus Result.Failed()
+// and the "pipeline" exit code - stayed false even with a visibly-❌ section in
+// the report. The raw pass deliberately excludes overlay-covered files because
 // the rendered pass is authoritative for them, so nothing else caught it
 // either. Mirrors TestRunAll_KustomizeFixFindingBlocks's shape: a real RunAll
 // over a temp fixture repo. The fixture injects its own strict schema dir via
@@ -221,7 +220,7 @@ spec:
 	}
 	found := false
 	for _, name := range res.Logger.FailedSections() {
-		if name == SectionKubeconformRendered {
+		if name == SectionKubeconform {
 			found = true
 		}
 	}
@@ -230,11 +229,11 @@ spec:
 	}
 	var kc ReportSection
 	for _, s := range res.Sections {
-		if s.Name == SectionKubeconformRendered {
+		if s.Name == SectionKubeconform {
 			kc = s
 		}
 	}
 	if kc.Status != StatusError || !strings.Contains(kc.Body, "Widget") {
-		t.Errorf("expected the Kubeconform (Rendered) section to report the invalid Widget, got:\n%+v", kc)
+		t.Errorf("expected the Kubeconform section to report the invalid Widget, got:\n%+v", kc)
 	}
 }

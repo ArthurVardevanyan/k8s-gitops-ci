@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/ArthurVardevanyan/k8s-gitops-ci/pkg/lint/kubeconform"
 	"github.com/ArthurVardevanyan/k8s-gitops-ci/pkg/validator/check"
 	"github.com/ArthurVardevanyan/k8s-gitops-ci/pkg/validator/exempt"
 )
@@ -209,16 +210,18 @@ func TestComposeLintingSection_AllPassedStillShowsFullBreakdown(t *testing.T) {
 		{Name: "prettier", Status: StatusPassed},
 		{Name: "shellcheck", Status: StatusPassed},
 		{Name: "golangci", Status: StatusPassed},
-		{Name: "kubeconform", Status: StatusPassed},
 	}
 	s := ComposeLintingSection(outcomes, map[string]string{}, "")
 	if s.Status == StatusError {
 		t.Errorf("expected no error section")
 	}
-	for _, name := range []string{"Markdownlint", "Prettier", "Shellcheck", "golangci-lint", "Kubeconform"} {
+	for _, name := range []string{"Markdownlint", "Prettier", "Shellcheck", "golangci-lint"} {
 		if !strings.Contains(s.Body, name) {
 			t.Errorf("expected every linter to always render its own sub-dropdown, missing %q in:\n%s", name, s.Body)
 		}
+	}
+	if strings.Contains(s.Body, "Kubeconform") {
+		t.Errorf("expected kubeconform to live in its own combined section, not Linting, got:\n%s", s.Body)
 	}
 	if !strings.Contains(s.Body, "No markdown files changed.") {
 		t.Errorf("expected the skipped markdownlint note to render, got:\n%s", s.Body)
@@ -244,6 +247,103 @@ func TestComposeStaticChecksSection(t *testing.T) {
 	s := ComposeStaticChecksSection(nil, map[string]string{}, "")
 	if s.Status == StatusError {
 		t.Errorf("expected no error section")
+	}
+}
+
+// TestComposeKubeconformSection covers the combined raw+rendered Kubeconform
+// section: one heading, two per-pass sub-dropdowns, parent status inheriting
+// the worst pass, the caller-supplied rendered "not run" reason, and the
+// disabled case staying visible instead of vanishing.
+func TestComposeKubeconformSection(t *testing.T) {
+	t.Parallel()
+	tests := []struct {
+		name             string
+		raw              *kubeconform.Result
+		rendered         *kubeconform.Result
+		disabled         bool
+		renderedNotRun   string
+		wantStatus       SectionStatus
+		wantBodyContains []string
+		wantBodyLacks    []string
+	}{
+		{
+			name:             "both passes nil renders Not run children",
+			wantStatus:       StatusPassed,
+			wantBodyContains: []string{"Raw files", "Rendered overlays", "Not run."},
+		},
+		{
+			name:           "lint-only run gets the caller-supplied rendered reason",
+			renderedNotRun: "Not run (--lint-only: no Build YAML phase, nothing rendered to validate).",
+			wantStatus:     StatusPassed,
+			wantBodyContains: []string{
+				"Not run (--lint-only: no Build YAML phase, nothing rendered to validate).",
+			},
+			// The generic reason must not leak when the caller says otherwise.
+			wantBodyLacks: []string{"no rendered overlays to validate"},
+		},
+		{
+			name:             "raw tool-level failure renders an errored child, not 'Not run.'",
+			raw:              kubeconformRawFailureResult(errors.New("validator: schema dir unreadable")),
+			wantStatus:       StatusError,
+			wantBodyContains: []string{"Raw files", "schema dir unreadable"},
+			wantBodyLacks:    []string{"Not run."},
+		},
+		{
+			name:             "rendered failure gates parent and names the pass",
+			rendered:         &kubeconform.Result{Valid: 242, Invalid: 1, Details: []kubeconform.FileResult{{Filename: "widget.yaml", Status: "invalid", Errors: []string{"spec.futureField: additional property not allowed"}}}},
+			wantStatus:       StatusError,
+			wantBodyContains: []string{"Rendered overlays", "widget.yaml"},
+		},
+		{
+			name:             "raw failure gates parent and names the pass",
+			raw:              &kubeconform.Result{Valid: 0, Invalid: 2},
+			rendered:         &kubeconform.Result{Valid: 5},
+			wantStatus:       StatusError,
+			wantBodyContains: []string{"Raw files"},
+		},
+		{
+			name:             "skipped non-manifests roll up to info, never error",
+			raw:              &kubeconform.Result{Valid: 3, SkippedNonManifest: []string{"inventory.yml"}},
+			rendered:         &kubeconform.Result{Valid: 5},
+			wantStatus:       StatusInfo,
+			wantBodyContains: []string{"inventory.yml"},
+		},
+		{
+			name:             "clean passes render summaries only",
+			raw:              &kubeconform.Result{Valid: 3},
+			rendered:         &kubeconform.Result{Valid: 242},
+			wantStatus:       StatusPassed,
+			wantBodyContains: []string{"Raw files", "Rendered overlays"},
+		},
+		{
+			name:             "disabled stays visible with a Disabled note",
+			disabled:         true,
+			wantStatus:       StatusPassed,
+			wantBodyContains: []string{"Disabled (--disable-checks kubeconform)."},
+			wantBodyLacks:    []string{"Not run."},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			s := ComposeKubeconformSection(KubeconformSectionOptions{Raw: tt.raw, Rendered: tt.rendered, Disabled: tt.disabled, RenderedNotRun: tt.renderedNotRun})
+			if s.Name != SectionKubeconform {
+				t.Errorf("expected section name %q, got %q", SectionKubeconform, s.Name)
+			}
+			if s.Status != tt.wantStatus {
+				t.Errorf("expected status %v, got %v (body:\n%s)", tt.wantStatus, s.Status, s.Body)
+			}
+			for _, want := range tt.wantBodyContains {
+				if !strings.Contains(s.Body, want) {
+					t.Errorf("expected body to contain %q, got:\n%s", want, s.Body)
+				}
+			}
+			for _, lacks := range tt.wantBodyLacks {
+				if strings.Contains(s.Body, lacks) {
+					t.Errorf("expected body NOT to contain %q, got:\n%s", lacks, s.Body)
+				}
+			}
+		})
 	}
 }
 

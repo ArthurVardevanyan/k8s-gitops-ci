@@ -2,6 +2,7 @@ package validator
 
 import (
 	"github.com/ArthurVardevanyan/k8s-gitops-ci/pkg/hook"
+	"github.com/ArthurVardevanyan/k8s-gitops-ci/pkg/lint/kubeconform"
 	"github.com/ArthurVardevanyan/k8s-gitops-ci/pkg/logger"
 	"github.com/ArthurVardevanyan/k8s-gitops-ci/pkg/overlay"
 	"github.com/ArthurVardevanyan/k8s-gitops-ci/pkg/provider"
@@ -124,6 +125,14 @@ type Result struct {
 	// successfully rendered output. When nil, the Linting phase falls back
 	// to the path-based coverByScopedOverlays result.
 	RenderedOverlayCovered map[string]bool
+	// RenderedKubeconform carries the rendered-pass kubeconform result from
+	// runBuildAndPostBuild to the combined "Kubeconform" section composed at
+	// the end of runLintAndStaticChecks (RunAll runs the Build/Post-Build
+	// phase first, so the rendered result always exists by the time the lint
+	// phase composes the section). Nil when the rendered pass did not run
+	// (--lint-only, no overlay rendered, or the kubeconform step disabled) -
+	// the combined section renders a "Not run" child for that pass then.
+	RenderedKubeconform *kubeconform.Result
 }
 
 // HasErrorSection reports whether any error-status section exists. Only
