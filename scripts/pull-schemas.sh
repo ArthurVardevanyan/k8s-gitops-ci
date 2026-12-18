@@ -87,7 +87,7 @@ done
 # producing a non-reproducible archive that quietly busts Go's cache.
 if command -v gtar >/dev/null 2>&1; then
   TAR=gtar
-elif grep -q 'GNU tar' < <(tar --version 2>/dev/null); then
+elif grep -q 'GNU tar' <<<"$(tar --version 2>/dev/null || true)"; then
   TAR=tar
 else
   echo "ERROR: GNU tar is required to build a reproducible archive," >&2
