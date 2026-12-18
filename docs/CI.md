@@ -332,11 +332,12 @@ Checks Go file formatting and runs golangci-lint.
 #### `kubeconform`
 
 Schema-validation runs in two complementary passes. Both passes report under
-**one** top-level PR-comment section ("Kubeconform", `SectionKubeconform`)
-with a "Raw files" / "Rendered overlays" sub-dropdown each, so a failure is
-attributable to exactly one pass instead of the raw result surfacing as a
-"Linting → Kubeconform" sub-check while the rendered result was a separate
-"Kubeconform (Rendered)" section (two headings for one tool):
+**one** PR-comment section, `Kubeconform`, nested as a child of **Linting**
+(`Linting → Kubeconform`, `SectionKubeconform`) with a "Raw files" /
+"Rendered overlays" sub-dropdown each, so a failure is attributable to
+exactly one pass instead of the raw result surfacing as a flat "Linting →
+Kubeconform" sub-check while the rendered result was a separate "Kubeconform
+(Rendered)" section (two headings for one tool):
 
 - **Raw:** changed YAML files that are **not** part of a scoped overlay's
   build chain **and whose documents don't appear in the overlay's rendered
@@ -360,10 +361,10 @@ attributable to exactly one pass instead of the raw result surfacing as a
   the Build phase's render. Overlays that failed to build were already reported
   as build errors and simply aren't validated here. Invalid or errored
   manifests in this pass are blocking (the run fails) and the "Rendered
-  overlays" sub-dropdown of the Kubeconform section shows the failure. The
+  overlays" sub-dropdown of the Kubeconform child shows the failure. The
   pass shares the raw pass' step ID, so `--disable-checks kubeconform`
-  silences both passes; the Kubeconform section then renders a single
-  "Disabled." note instead of vanishing (never silent).
+  silences both passes; the Kubeconform child then renders a flat
+  "Disabled." summary under Linting instead of vanishing (never silent).
 - **Tool-level raw-pass failures are blocking:** when the raw pass cannot
   even run (e.g. the kubeconform validator fails to construct), the error is
   recorded against the Kubeconform section (failing the run) and synthesized
@@ -426,7 +427,7 @@ overlays).
   non-manifests too). This applies **only to the raw path**: content
   rendered from a kustomize/helm app is always validated strictly, so a
   real manifest that loses its header inside an app still fails. Skips are
-  surfaced as a non-blocking **ℹ️** note in the Kubeconform section's "Raw
+  surfaced as a non-blocking **ℹ️** note in the Kubeconform child's "Raw
   files" sub-dropdown (and in `--dir`/standalone summary output) — never silent — so
   a genuinely header-less manifest in a flat directory stays visible for a
   human to catch. This is the content-aware complement to the
@@ -2078,10 +2079,11 @@ section for the full rendering model (sections, sub-check dropdowns,
 status icons). In short: one PR comment, each top-level section a
 collapsible `<details>` block - PR Checks (whose title/unsigned-commits/
 pr-checklist sub-items are gateable via `--disable-checks`; see
-[Validation Steps](#validation-steps) above), Linting, Static Checks,
-Kustomize Build, Kubeconform (combining the raw and rendered schema passes
-into one section - always present, showing "Not run."/"Disabled." per pass
-when either didn't run),
+[Validation Steps](#validation-steps) above), Linting (which nests the
+combined Kubeconform section - raw + rendered schema passes - as a child
+with a per-pass sub-dropdown each, showing "Not run."/"Disabled." when
+either didn't run), Static Checks,
+Kustomize Build,
 Scaffold Validation, Scaffold Drift Protection,
 Resource Compliance, and CI Notes, plus NetworkAttachmentDefinition
 Validation when a NAD is present in the rendered-overlay chain and Kyverno

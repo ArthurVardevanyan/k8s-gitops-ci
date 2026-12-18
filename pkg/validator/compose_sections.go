@@ -220,13 +220,23 @@ func composeCheckChild(rawName string, outcomes map[string]CheckOutcome, reports
 // misleadingly-plain ✅). The parent always has a Body, so the full
 // sub-check breakdown is visible even when every child passed.
 func composeParentFromChildren(name string, children []ReportSection) ReportSection {
+	return composeParentFromChildrenAtDepth(name, 1, children)
+}
+
+// composeParentFromChildrenAtDepth is composeParentFromChildren with an
+// explicit structural depth for the children's sub-dropdowns. Needed by
+// sections that are themselves composed as children of another section -
+// e.g. the Kubeconform parent nested under Linting, whose Raw files /
+// Rendered overlays pass children must render at depth 2 so the comment's
+// <details> nesting mirrors the section hierarchy.
+func composeParentFromChildrenAtDepth(name string, depth int, children []ReportSection) ReportSection {
 	status := StatusPassed
 	var sb strings.Builder
 	for _, c := range children {
 		if c.Status > status {
 			status = c.Status
 		}
-		renderSubDropdown(&sb, c, 1)
+		renderSubDropdown(&sb, c, depth)
 	}
 	return ReportSection{Name: name, Status: status, Body: sb.String()}
 }
@@ -236,18 +246,21 @@ func composeParentFromChildren(name string, children []ReportSection) ReportSect
 // rendered as its own nested sub-dropdown showing its pass/skip/fail state
 // (driven by outcomes), so the full breakdown is visible even when
 // everything passed - not just a flat bullet list that disappears once a
-// check is clean. kubeconform is deliberately absent: its two passes share
-// the standalone "Kubeconform" section instead (see ComposeKubeconformSection).
-func ComposeLintingSection(outcomes []CheckOutcome, reports map[string]string, binaryName string) ReportSection {
+// check is clean. extraChildren (e.g. the combined Kubeconform section,
+// which logically belongs to linting: ComposeKubeconformSection) are
+// appended after the linters and roll up into the parent status like any
+// other child.
+func ComposeLintingSection(outcomes []CheckOutcome, reports map[string]string, binaryName string, extraChildren ...ReportSection) ReportSection {
 	byName := make(map[string]CheckOutcome, len(outcomes))
 	for _, o := range outcomes {
 		byName[o.Name] = o
 	}
 	order := []string{"markdownlint", "prettier", "shellcheck", "golangci"}
-	children := make([]ReportSection, 0, len(order))
+	children := make([]ReportSection, 0, len(order)+len(extraChildren))
 	for _, name := range order {
 		children = append(children, composeCheckChild(name, byName, reports, binaryName))
 	}
+	children = append(children, extraChildren...)
 	return composeParentFromChildren("Linting", children)
 }
 
@@ -1148,12 +1161,11 @@ func ComposeKyvernoSection(body string) ReportSection {
 }
 
 // SectionKubeconform is the report-section name for kubeconform schema
-// validation, shared by both schema passes' producers
-// (ComposeKubeconformSection's callers in phases.go), their blocking
-// ErrorInSection call sites, and the PR comment whitelist (pkg/pipeline).
-// The bug behind PR #391 was exactly a producer/consumer pair drifting
-// apart, so every reference uses this constant instead of spelling the
-// literal.
+// validation, shared by the combined section's producer
+// (ComposeKubeconformSection's callers in phases.go), both passes' blocking
+// ErrorInSection call sites, and the report assertions. The bug behind PR
+// #391 was exactly a producer/consumer pair drifting apart, so every
+// reference uses this constant instead of spelling the literal.
 const SectionKubeconform = "Kubeconform"
 
 // KubeconformSectionOptions is the input to ComposeKubeconformSection.
@@ -1167,9 +1179,8 @@ type KubeconformSectionOptions struct {
 	// run (--lint-only, no overlay rendered, or the step disabled).
 	Rendered *kubeconform.Result
 	// Disabled reports that --disable-checks kubeconform silenced both
-	// passes; the section then renders a single "Disabled." child instead of
-	// vanishing silently (matching how disabled lint steps stay visible in
-	// Linting).
+	// passes; the child then renders a flat "Disabled." summary (like a
+	// disabled lint step) instead of vanishing silently.
 	Disabled bool
 	// RenderedNotRun is the caller-supplied reason the rendered pass did
 	// not run, shown as the "Rendered overlays" child's summary when
@@ -1177,28 +1188,36 @@ type KubeconformSectionOptions struct {
 	// the Build YAML phase never ran at all, so "no rendered overlays to
 	// validate" would be factually wrong there) - the composer does not.
 	RenderedNotRun string
+	// PassDepth is the structural depth at which the two per-pass
+	// sub-dropdowns render. The caller decides it from where the returned
+	// section will sit in the tree: 2 renders it as Linting → Kubeconform →
+	// (Raw files / Rendered overlays) when embedded one level under a
+	// top-level section; a caller embedding it deeper passes a larger
+	// depth, a caller rendering it top-level passes 1.
+	PassDepth int
 }
 
-// ComposeKubeconformSection renders the single top-level Kubeconform section
-// combining both kubeconform schema-validation passes (see
-// KubeconformSectionOptions). Each pass renders as its own nested
-// sub-dropdown so a failure is attributable to exactly one pass; the parent's
-// status inherits the worst pass (composeParentFromChildren). Previously the
-// raw pass surfaced as a "Linting → Kubeconform" sub-check while the
-// rendered pass was a separate "Kubeconform (Rendered)" top-level section -
-// two headings for one tool, and both ❌ at once when a changeset broke
-// schemas in both passes.
+// ComposeKubeconformSection renders the combined Kubeconform section
+// covering both kubeconform schema-validation passes, as a *child* of the
+// Linting section (passed to ComposeLintingSection's extraChildren; see
+// KubeconformSectionOptions for the inputs). Each pass renders as its own
+// sub-dropdown at PassDepth (Linting → Kubeconform → pass) so a failure is
+// attributable to exactly one pass; the parent's status inherits the worst
+// pass and rolls up into Linting (composeParentFromChildrenAtDepth).
+// History: the raw pass once surfaced as a flat "Linting → Kubeconform"
+// sub-check while the rendered pass was a separate "Kubeconform (Rendered)"
+// top-level section - two headings for one tool, both ❌ at once on a
+// schemas-breaking changeset; the intermediate standalone top-level heading
+// then moved it back under Linting, where the tool identity belongs.
 func ComposeKubeconformSection(opts KubeconformSectionOptions) ReportSection {
 	if opts.Disabled {
-		return composeParentFromChildren(SectionKubeconform, []ReportSection{
-			{Name: SectionKubeconform, Status: StatusPassed, Summary: "Disabled (--disable-checks kubeconform)."},
-		})
+		return ReportSection{Name: SectionKubeconform, Status: StatusPassed, Summary: "Disabled (--disable-checks kubeconform)."}
 	}
 	renderedNotRun := opts.RenderedNotRun
 	if renderedNotRun == "" {
 		renderedNotRun = "Not run (no rendered overlays to validate)."
 	}
-	return composeParentFromChildren(SectionKubeconform, []ReportSection{
+	return composeParentFromChildrenAtDepth(SectionKubeconform, opts.PassDepth, []ReportSection{
 		composeKubeconformPassChild("Raw files", opts.Raw, "Not run."),
 		composeKubeconformPassChild("Rendered overlays", opts.Rendered, renderedNotRun),
 	})
@@ -1208,9 +1227,9 @@ func ComposeKubeconformSection(opts KubeconformSectionOptions) ReportSection {
 // raw-pass failure (kubeconform.ValidateFiles returned an error before any
 // per-file validation could run). Returning it as an errored Result makes
 // the "Raw files" child render ❌ with the cause instead of claiming "Not
-// run." - a pass that could not check must never be indistinguishable from
-// one that legitimately skipped (the same convention as the lint CLI
-// wrappers' hard-fail on a missing binary).
+// run." - a pass that never checked anything is never indistinguishable
+// from a legitimate skip (the same convention as the lint CLI wrappers'
+// hard-fail on a missing binary).
 func kubeconformRawFailureResult(err error) *kubeconform.Result {
 	return &kubeconform.Result{
 		Errors: 1,
