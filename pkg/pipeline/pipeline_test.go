@@ -1248,30 +1248,36 @@ func TestPostComment_NotQuietPostsFullComment(t *testing.T) {
 	}
 }
 
-// TestComposeSections_ReusesKubeconformSection guards the "produced but never
-// surfaced" bug for the schema-validation passes: phases.go appends the
-// combined "Kubeconform" section (StatusError on invalid manifests), but
-// composeSections' name whitelist omitted it, so the PR comment showed a clean
-// report while the run had a schema failure.
-func TestComposeSections_ReusesKubeconformSection(t *testing.T) {
+// TestComposeSections_ReusesLintingSectionWithNestedKubeconform guards the
+// "produced but never surfaced" bug for schema validation in its current
+// shape: phases.go nests the combined Kubeconform child inside the Linting
+// section (StatusError when a pass finds invalid manifests), so composeSections
+// must relay Linting verbatim - and must NOT expect a top-level Kubeconform
+// section anymore (it was removed from the name whitelist when the section
+// moved under Linting).
+func TestComposeSections_ReusesLintingSectionWithNestedKubeconform(t *testing.T) {
 	res := &Result{
 		ValidatorResult: &validator.Result{
 			Sections: []validator.ReportSection{
-				{Name: validator.SectionKubeconform, Body: "real kubeconform body", Status: validator.StatusError},
+				{Name: "Linting", Body: "real kubeconform body", Status: validator.StatusError},
+				{Name: validator.SectionKubeconform, Body: "stale top-level section", Status: validator.StatusError},
 			},
 		},
 	}
 	sections := composeSections(res, Options{})
-	var found *validator.ReportSection
+	var linting *validator.ReportSection
 	for i := range sections {
-		if sections[i].Name == validator.SectionKubeconform {
-			found = &sections[i]
+		switch sections[i].Name {
+		case "Linting":
+			linting = &sections[i]
+		case validator.SectionKubeconform:
+			t.Errorf("expected no top-level %q section relayed (it nests under Linting), got: %+v", validator.SectionKubeconform, sections[i])
 		}
 	}
-	if found == nil {
-		t.Fatal("expected a Kubeconform section to be present")
+	if linting == nil {
+		t.Fatal("expected the Linting section to be present")
 	}
-	if found.Body != "real kubeconform body" || found.Status != validator.StatusError {
-		t.Errorf("expected the section to be reused verbatim with its error status, got: %+v", *found)
+	if linting.Body != "real kubeconform body" || linting.Status != validator.StatusError {
+		t.Errorf("expected Linting to be reused verbatim with its error status, got: %+v", *linting)
 	}
 }

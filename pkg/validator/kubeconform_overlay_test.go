@@ -227,13 +227,22 @@ spec:
 	if !found {
 		t.Errorf("expected a rendered kubeconform failure to be recorded as a failed logger section, got %v", res.Logger.FailedSections())
 	}
-	var kc ReportSection
+	// The rendered pass' raw result is stashed on the carrier field, and its
+	// findings surface nested in the Linting section
+	// (Linting → Kubeconform → Rendered overlays), which rolls up to ❌.
+	if res.RenderedKubeconform == nil || res.RenderedKubeconform.Invalid == 0 {
+		t.Errorf("expected res.RenderedKubeconform to report the invalid Widget, got %+v", res.RenderedKubeconform)
+	}
+	lint, ok := sectionByName(res.Sections, "Linting")
+	if !ok {
+		t.Fatal("expected a Linting section")
+	}
+	if lint.Status != StatusError || !strings.Contains(lint.Body, "Kubeconform") || !strings.Contains(lint.Body, "Widget") {
+		t.Errorf("expected the Linting section to roll up the Kubeconform child's invalid Widget, got status %v body:\n%s", lint.Status, lint.Body)
+	}
 	for _, s := range res.Sections {
 		if s.Name == SectionKubeconform {
-			kc = s
+			t.Errorf("expected no top-level %q section anymore (it nests under Linting), got: %+v", SectionKubeconform, s)
 		}
-	}
-	if kc.Status != StatusError || !strings.Contains(kc.Body, "Widget") {
-		t.Errorf("expected the Kubeconform section to report the invalid Widget, got:\n%+v", kc)
 	}
 }
