@@ -31,9 +31,30 @@ var upstreamRoots = []string{
 	"staging/src/k8s.io/apiextensions-apiserver/pkg/apis/",
 }
 
+// isGeneratedValidationPath reports whether path is one of upstream's
+// generated declarative-validation files,
+// pkg/apis/<group>/<version>/zz_generated.validations.go.
+//
+// Upstream enforces some field rules declaratively: the rule is a marker
+// comment on the field in types.go (+k8s:required, +k8s:immutable, ...),
+// and the enforcement is generated into Validate_<Kind> in this file. A
+// marker is a comment, which the digest mechanism strips, so the generated
+// function is the closest citable form of such a rule - the same reasoning
+// behind the citation of the generated SetObjectDefaults_Pod for
+// ContainerPort.Protocol's +default="TCP" marker. These files are
+// validation code - they are what the API server actually runs - so they
+// satisfy the standard the /validation/ directory requirement encodes,
+// while the exact-filename restriction keeps the guard's original purpose
+// (rejecting citations to types.go, defaults.go, conversion.go, register.go)
+// intact.
+func isGeneratedValidationPath(path string) bool {
+	return strings.HasPrefix(path, "pkg/apis/") &&
+		strings.HasSuffix(path, "/zz_generated.validations.go")
+}
+
 // isUpstreamValidationPath reports whether path is an API-server validation
-// source file: under a known root, inside a /validation/ directory, and a Go
-// file.
+// source file: under a known root, inside a /validation/ directory (or a
+// generated declarative-validation file), and a Go file.
 func isUpstreamValidationPath(path string) bool {
 	var rooted bool
 	for _, root := range upstreamRoots {
@@ -48,7 +69,7 @@ func isUpstreamValidationPath(path string) bool {
 	if !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
 		return false
 	}
-	return strings.Contains(path, "/validation/")
+	return strings.Contains(path, "/validation/") || isGeneratedValidationPath(path)
 }
 
 // TestEveryRuntimeCheckCitesUpstream is the offline half of the 1:1 standard.

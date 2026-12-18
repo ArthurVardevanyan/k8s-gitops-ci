@@ -5,7 +5,7 @@ import (
 	"sort"
 	"strings"
 
-	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/apimachinery/pkg/api/validate/content"
 	"sigs.k8s.io/yaml"
 
 	"github.com/ArthurVardevanyan/k8s-gitops-ci/pkg/validator/check"
@@ -105,13 +105,13 @@ func (c objectMetaLabelsInvalidCheck) Run(data []byte, source string) []runtime.
 	var findings []runtime.Finding
 	for _, key := range sortedKeys(meta.Labels) {
 		// ValidateLabelName: the key is a qualified name, case-sensitive.
-		for _, msg := range validation.IsQualifiedName(key) {
+		for _, msg := range content.IsLabelKey(key) {
 			findings = append(findings, finding(
 				fmt.Sprintf("metadata.labels: invalid label key %q: %s", key, msg), key,
 			))
 		}
 		// ValidateLabels: the value has its own, narrower rule.
-		for _, msg := range validation.IsValidLabelValue(meta.Labels[key]) {
+		for _, msg := range content.IsLabelValue(meta.Labels[key]) {
 			findings = append(findings, finding(
 				fmt.Sprintf("metadata.labels[%s]: invalid label value %q: %s", key, meta.Labels[key], msg),
 				meta.Labels[key],
@@ -164,7 +164,7 @@ func (c objectMetaAnnotationsInvalidCheck) Run(data []byte, source string) []run
 	// not. Dropping strings.ToLower here would reject the many real
 	// annotations that carry uppercase characters.
 	for _, key := range sortedKeys(meta.Annotations) {
-		for _, msg := range validation.IsQualifiedName(strings.ToLower(key)) {
+		for _, msg := range content.IsLabelKey(strings.ToLower(key)) {
 			findings = append(findings, finding(
 				fmt.Sprintf("metadata.annotations: invalid annotation key %q: %s", key, msg), key,
 			))

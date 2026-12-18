@@ -5,8 +5,8 @@ import (
 	"sort"
 	"strings"
 
+	"k8s.io/apimachinery/pkg/api/validate/content"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 
 	"github.com/ArthurVardevanyan/k8s-gitops-ci/pkg/validator/check"
@@ -54,7 +54,7 @@ func selectorInvalidFindings(c runtime.Check, obj map[string]interface{}, kind, 
 		}
 		sort.Strings(keys)
 		for _, key := range keys {
-			if errs := validation.IsQualifiedName(key); len(errs) > 0 {
+			if errs := content.IsLabelKey(key); len(errs) > 0 {
 				return finding(
 					field.NewPath("spec").Child("selector").Child("matchLabels").Key(key).String(),
 					key, errs,
@@ -78,7 +78,7 @@ func selectorInvalidFindings(c runtime.Check, obj map[string]interface{}, kind, 
 		if key == "" {
 			continue
 		}
-		if errs := validation.IsQualifiedName(key); len(errs) > 0 {
+		if errs := content.IsLabelKey(key); len(errs) > 0 {
 			return finding(
 				// Indexed: spec.selector.matchExpressions.key is not a path
 				// any manifest has, so it cannot be located or fixed.

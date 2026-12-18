@@ -4,7 +4,7 @@ import (
 	"fmt"
 
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/apimachinery/pkg/api/validate/content"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"sigs.k8s.io/yaml"
 
@@ -37,7 +37,7 @@ func (c resourceQuotaHardInvalidCheck) Run(data []byte, source string) []runtime
 	}
 	var findings []runtime.Finding
 	for name := range rq.Spec.Hard {
-		if errors := validation.IsQualifiedName(string(name)); len(errors) > 0 {
+		if errors := content.IsLabelKey(string(name)); len(errors) > 0 {
 			findings = append(findings, runtime.Finding{
 				RuleID:    c.ID(),
 				RuleTitle: c.Title(),

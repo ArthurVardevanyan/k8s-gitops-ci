@@ -5,7 +5,7 @@ import (
 
 	corev1 "k8s.io/api/core/v1"
 	storagev1 "k8s.io/api/storage/v1"
-	"k8s.io/apimachinery/pkg/util/validation"
+	"k8s.io/apimachinery/pkg/api/validate/content"
 	"k8s.io/apimachinery/pkg/util/validation/field"
 	"sigs.k8s.io/yaml"
 
@@ -16,7 +16,9 @@ import (
 var scKinds = []string{"StorageClass"}
 
 // provisionerInvalidCheck validates that provisioner is specified and non-empty.
-// Source: k8s.io/kubernetes/pkg/apis/storage/validation/validation.go
+// Source: k8s.io/kubernetes/pkg/apis/storage/v1/zz_generated.validations.go
+// (the +k8s:required marker on the field, enforced by the generated
+// Validate_StorageClass; see the UpstreamRef note for the history)
 type scProvisionerInvalidCheck struct{ runtime.Meta }
 
 func newScProvisionerInvalidCheck() scProvisionerInvalidCheck {
@@ -193,7 +195,7 @@ func (c scAllowedTopologyRangeInvalidCheck) Run(data []byte, source string) []ru
 						Name:    sc.GetName(),
 					},
 				})
-			} else if errs := validation.IsQualifiedName(expr.Key); len(errs) > 0 {
+			} else if errs := content.IsLabelKey(expr.Key); len(errs) > 0 {
 				findings = append(findings, runtime.Finding{
 					RuleID:    c.ID(),
 					RuleTitle: c.Title(),
