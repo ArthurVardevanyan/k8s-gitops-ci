@@ -11,7 +11,7 @@ const appsValidationPath = "pkg/apis/apps/validation/validation.go"
 // validatedAt is the kubernetes/kubernetes tag every digest below was taken
 // at. It matches the tag derived from go.mod that
 // `task verify:upstream-refs` pins to.
-const validatedAt = "v1.37.1"
+const validatedAt = "v1.38.0"
 
 // selectorNote is shared by the workload selector checks. Each upstream
 // *Spec validator hands spec.selector to apimachinery's ValidateLabelSelector;
@@ -30,7 +30,7 @@ var upstreamRefs = map[string]runtime.UpstreamRef{
 	"kubernetes/apps/deployment-selector-invalid": {
 		Path:        appsValidationPath,
 		Functions:   []string{"ValidateDeploymentSpec"},
-		Digest:      "sha256:70932c3277e5d6a84aa10f1fff44202f55e229d8ee603320cd39782cfd3109b8",
+		Digest:      "sha256:aa450b5d5d5dd455bc816b2b451efbf6790ce91b6ef814766815c148d05bb6f0",
 		ValidatedAt: validatedAt,
 		Note:        selectorNote,
 	},
@@ -47,14 +47,14 @@ var upstreamRefs = map[string]runtime.UpstreamRef{
 	"kubernetes/apps/deployment-replicas-invalid": {
 		Path:        appsValidationPath,
 		Functions:   []string{"ValidateDeploymentSpec"},
-		Digest:      "sha256:70932c3277e5d6a84aa10f1fff44202f55e229d8ee603320cd39782cfd3109b8",
+		Digest:      "sha256:aa450b5d5d5dd455bc816b2b451efbf6790ce91b6ef814766815c148d05bb6f0",
 		ValidatedAt: validatedAt,
 		Note:        "Ports the ValidateNonnegativeField(spec.Replicas, ...) call in ValidateDeploymentSpec.",
 	},
 	"kubernetes/apps/deployment-min-ready-seconds-invalid": {
 		Path:        appsValidationPath,
 		Functions:   []string{"ValidateDeploymentSpec"},
-		Digest:      "sha256:70932c3277e5d6a84aa10f1fff44202f55e229d8ee603320cd39782cfd3109b8",
+		Digest:      "sha256:aa450b5d5d5dd455bc816b2b451efbf6790ce91b6ef814766815c148d05bb6f0",
 		ValidatedAt: validatedAt,
 		Note:        "Ports the ValidateNonnegativeField(spec.MinReadySeconds, ...) call in ValidateDeploymentSpec.",
 	},
@@ -63,14 +63,14 @@ var upstreamRefs = map[string]runtime.UpstreamRef{
 	"kubernetes/apps/statefulset-replicas-invalid": {
 		Path:        appsValidationPath,
 		Functions:   []string{"ValidateStatefulSetSpec"},
-		Digest:      "sha256:38d87077ae011f16a6f6227cd2372a8fcb37c519a7deea1ece414fa59ef52566",
+		Digest:      "sha256:350729a5bad7abaff795c159906a5bfde68f67d4f5fc2db6f37e8daf77ee04ec",
 		ValidatedAt: validatedAt,
 		Note:        "Ports the ValidateNonnegativeField(spec.Replicas, ...) call in ValidateStatefulSetSpec.",
 	},
 	"kubernetes/apps/statefulset-pod-management-policy-invalid": {
 		Path:        appsValidationPath,
 		Functions:   []string{"ValidateStatefulSetSpec"},
-		Digest:      "sha256:38d87077ae011f16a6f6227cd2372a8fcb37c519a7deea1ece414fa59ef52566",
+		Digest:      "sha256:350729a5bad7abaff795c159906a5bfde68f67d4f5fc2db6f37e8daf77ee04ec",
 		ValidatedAt: validatedAt,
 		Note: "Ports the default branch of the spec.podManagementPolicy switch " +
 			"(must be 'OrderedReady' or 'Parallel'). Deliberate divergence: the empty case, which " +
@@ -88,7 +88,7 @@ var upstreamRefs = map[string]runtime.UpstreamRef{
 	"kubernetes/apps/statefulset-update-strategy-invalid": {
 		Path:        appsValidationPath,
 		Functions:   []string{"ValidateStatefulSetSpec"},
-		Digest:      "sha256:38d87077ae011f16a6f6227cd2372a8fcb37c519a7deea1ece414fa59ef52566",
+		Digest:      "sha256:350729a5bad7abaff795c159906a5bfde68f67d4f5fc2db6f37e8daf77ee04ec",
 		ValidatedAt: validatedAt,
 		Note: "Ports the default branch of the spec.updateStrategy.type switch. " +
 			"Deliberate divergence: the empty case, which upstream reports Required, is skipped " +
@@ -104,7 +104,7 @@ var upstreamRefs = map[string]runtime.UpstreamRef{
 	"kubernetes/apps/daemonset-selector-invalid": {
 		Path:        appsValidationPath,
 		Functions:   []string{"ValidateDaemonSetSpec"},
-		Digest:      "sha256:acc13d2b128b269650f1c2d39b36bb87cd6c5e601087c4928e691962c3e2ca65",
+		Digest:      "sha256:ea1b19eeac647ffd6a212068e68474e816817d98200da17de4040844664e81e0",
 		ValidatedAt: validatedAt,
 		Note:        selectorNote,
 	},
@@ -121,7 +121,7 @@ var upstreamRefs = map[string]runtime.UpstreamRef{
 	"kubernetes/apps/daemonset-min-ready-seconds-invalid": {
 		Path:        appsValidationPath,
 		Functions:   []string{"ValidateDaemonSetSpec"},
-		Digest:      "sha256:acc13d2b128b269650f1c2d39b36bb87cd6c5e601087c4928e691962c3e2ca65",
+		Digest:      "sha256:ea1b19eeac647ffd6a212068e68474e816817d98200da17de4040844664e81e0",
 		ValidatedAt: validatedAt,
 		Note:        "Ports the ValidateNonnegativeField(spec.MinReadySeconds, ...) call in ValidateDaemonSetSpec.",
 	},

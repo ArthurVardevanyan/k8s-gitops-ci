@@ -14,7 +14,7 @@ const storageValidationPath = "pkg/apis/storage/validation/validation.go"
 const coreValidationPath = "pkg/apis/core/validation/validation.go"
 
 // validatedAt is the kubernetes/kubernetes tag every digest below was taken at.
-const validatedAt = "v1.37.1"
+const validatedAt = "v1.38.0"
 
 // upstreamRefs cites the exact upstream Kubernetes function each check in this
 // package ports. See pkg/validator/runtime/upstream.go for why a file-only
@@ -22,11 +22,22 @@ const validatedAt = "v1.37.1"
 var upstreamRefs = map[string]runtime.UpstreamRef{
 	// --- StorageClass ------------------------------------------------------
 	"kubernetes/storage-class/provisioner-invalid": {
-		Path:        storageValidationPath,
-		Functions:   []string{"validateProvisioner"},
-		Digest:      "sha256:9099cca3d73276b96e2072b386dc8584c9587212100db107cb3a656c1570d5a7",
+		Path:        "pkg/apis/storage/v1/zz_generated.validations.go",
+		Functions:   []string{"Validate_StorageClass"},
+		Digest:      "sha256:b74bcc2bdd3e5bea759e200299914c25f193bfa1bddb0ace89bb7b2822ca761e",
 		ValidatedAt: validatedAt,
-		Note:        "Ports the len(provisioner) == 0 -> field.Required branch. The IsQualifiedName branch on a non-empty provisioner is not ported.",
+		Note: "Ports the +k8s:required marker enforcement on spec.provisioner: the generated " +
+			"Validate_StorageClass calls validate.RequiredValue on the field, which is what " +
+			"rejects an empty provisioner. The marker itself is a comment on the field in " +
+			"staging/src/k8s.io/api/storage/v1/types.go, which the digest mechanism strips, " +
+			"so this generated function is the closest citable form of it - the same " +
+			"reasoning behind the SetObjectDefaults_Pod citation for the +default=\"TCP\" " +
+			"marker on ContainerPort.Protocol. Until v1.38.0 the rule lived in the " +
+			"hand-written validateProvisioner (pkg/apis/storage/validation/validation.go), " +
+			"whose len(provisioner) == 0 -> field.Required branch this port used to cite; " +
+			"upstream then moved presence enforcement to the declarative marker and that " +
+			"function no longer contains the branch. The sibling IsQualifiedName branch on a " +
+			"non-empty provisioner (still in ValidateStorageClass) is not ported.",
 	},
 	"kubernetes/storage-class/reclaim-policy-invalid": {
 		Path:        storageValidationPath,

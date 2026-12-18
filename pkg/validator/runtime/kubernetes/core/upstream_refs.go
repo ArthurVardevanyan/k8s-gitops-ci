@@ -19,7 +19,7 @@ const labelsPath = "staging/src/k8s.io/apimachinery/pkg/apis/meta/v1/validation/
 // validatedAt is the kubernetes/kubernetes tag every digest below was taken
 // at. It matches the tag derived from go.mod that
 // `task verify:upstream-refs` pins to.
-const validatedAt = "v1.37.1"
+const validatedAt = "v1.38.0"
 
 // upstreamRefs cites the exact upstream Kubernetes function each check in this
 // package ports. See pkg/validator/runtime/upstream.go for why a file-only
@@ -29,7 +29,7 @@ var upstreamRefs = map[string]runtime.UpstreamRef{
 	"kubernetes/container/name-invalid": {
 		Path:        coreValidationPath,
 		Functions:   []string{"validateContainerCommon"},
-		Digest:      "sha256:8f708a22858be520690bd972483bfcc649bcc37ee757c38dd24113e2bfa19ae0",
+		Digest:      "sha256:5faccfdc17366a3b44d15e008de1300c70b4622497cd2f80e4eddcfe0e78ac4f",
 		ValidatedAt: validatedAt,
 		Note: "Ports the namePath branch: an absent name is Required and a present one must pass " +
 			"ValidateDNS1123Label. The two are mutually exclusive upstream and are kept that way here. " +
@@ -52,18 +52,26 @@ var upstreamRefs = map[string]runtime.UpstreamRef{
 	},
 
 	"kubernetes/core/replicationcontroller-replicas-invalid": {
-		Path:        coreValidationPath,
-		Functions:   []string{"ValidateReplicationControllerSpec"},
-		Digest:      "sha256:97e83579d67da9c5f839b93d0d438c2fb09d143f7d5d4ee12f54e82d5b93f29d",
+		Path:        "pkg/apis/core/v1/zz_generated.validations.go",
+		Functions:   []string{"Validate_ReplicationControllerSpec"},
+		Digest:      "sha256:c75812b5b4c78cdda130e00fee2cef9fc4d5c5774dac3108c4d2cba71a6a3f71",
 		ValidatedAt: validatedAt,
-		Note: "Ports the replicas ValidateNonnegativeField branch. Deliberate divergence: the " +
-			"Required branch for a nil replicas is skipped, because defaulting sets 1 before " +
-			"validation and an unrendered manifest legitimately omits the field.",
+		Note: "Ports the replicas non-negative branch: the generated Validate_ReplicationControllerSpec " +
+			"calls validate.Minimum(..., 0) on the field, which is what rejects a negative " +
+			"replicas. Until v1.38.0 the rule lived in the hand-written " +
+			"ValidateReplicationControllerSpec (its ValidateNonnegativeField branch, cited " +
+			"there until then); upstream then moved it to the declarative +k8s:minimum=0 " +
+			"marker. The marker is a comment in staging/src/k8s.io/api/core/v1/types.go, which " +
+			"the digest mechanism strips, so the generated function is the closest citable " +
+			"form of it. Deliberate divergence: the Required branch for a nil replicas is " +
+			"skipped, because defaulting (+default=1, now also declarative) supplies 1 before " +
+			"validation and an unrendered manifest legitimately omits the field; " +
+			"validate.Minimum likewise skips a nil value.",
 	},
 	"kubernetes/core/replicationcontroller-selector-invalid": {
 		Path:        coreValidationPath,
 		Functions:   []string{"ValidateReplicationControllerSpec", "ValidateNonEmptySelector"},
-		Digest:      "sha256:4c3c38b503c5572c18b2b6de6353a031599200c4f9428f72e064488f94255f7a",
+		Digest:      "sha256:29bf739993baf127edd5eda9e28b1b79ed44969dd955941033419c6a7d2c7768",
 		ValidatedAt: validatedAt,
 		Note: "Ports the ValidateNonEmptySelector Required branch. The selector is not read as " +
 			"written: SetDefaults_ReplicationController copies spec.template.metadata.labels into " +
@@ -80,16 +88,23 @@ var upstreamRefs = map[string]runtime.UpstreamRef{
 		}},
 	},
 	"kubernetes/core/replicationcontroller-min-ready-seconds-invalid": {
-		Path:        coreValidationPath,
-		Functions:   []string{"ValidateReplicationControllerSpec"},
-		Digest:      "sha256:97e83579d67da9c5f839b93d0d438c2fb09d143f7d5d4ee12f54e82d5b93f29d",
+		Path:        "pkg/apis/core/v1/zz_generated.validations.go",
+		Functions:   []string{"Validate_ReplicationControllerSpec"},
+		Digest:      "sha256:c75812b5b4c78cdda130e00fee2cef9fc4d5c5774dac3108c4d2cba71a6a3f71",
 		ValidatedAt: validatedAt,
-		Note:        "Ports the minReadySeconds ValidateNonnegativeField branch.",
+		Note: "Ports the minReadySeconds non-negative branch: the generated " +
+			"Validate_ReplicationControllerSpec calls validate.Minimum(..., 0) on the field. " +
+			"Until v1.38.0 the rule lived in the hand-written " +
+			"ValidateReplicationControllerSpec (its ValidateNonnegativeField branch, cited " +
+			"there until then); upstream then moved it to the declarative +k8s:minimum=0 " +
+			"marker. The marker is a comment in staging/src/k8s.io/api/core/v1/types.go, which " +
+			"the digest mechanism strips, so the generated function is the closest citable " +
+			"form of it.",
 	},
 	"kubernetes/container/duplicate-container-names": {
 		Path:        coreValidationPath,
 		Functions:   []string{"validateContainers", "validateInitContainers", "validateEphemeralContainers"},
-		Digest:      "sha256:9e9ae5e3675f60e293157886944d3e8870cd1abd6754392acb2075b43f7a7e2e",
+		Digest:      "sha256:74f74e67620eb94af45f5e5889c4650e8d459bc4428f75e1c2a7ad9b36c0326c",
 		ValidatedAt: validatedAt,
 		Note: "Ports the allNames/field.Duplicate branch. Upstream splits regular, init " +
 			"and ephemeral containers across validateContainers, validateInitContainers " +
@@ -156,7 +171,7 @@ var upstreamRefs = map[string]runtime.UpstreamRef{
 		}, {
 			Path:        "pkg/apis/core/v1/zz_generated.defaults.go",
 			Functions:   []string{"SetObjectDefaults_Pod"},
-			Digest:      "sha256:4be5038e07f9acd07b07a4a570079362f4c06bf14d2ccc5cbf75643872436a84",
+			Digest:      "sha256:1a2d187246459835c35b5762b73b9fe18e7afaa60cb8e5bf4c9935c3edd9df05",
 			ValidatedAt: validatedAt,
 			Note: "Supplies the protocol this rule skips. It applies the ContainerPort.Protocol " +
 				"+default=\"TCP\" marker as generated code, so an omitted protocol never reaches " +
@@ -184,7 +199,7 @@ var upstreamRefs = map[string]runtime.UpstreamRef{
 	"kubernetes/container/termination-message-policy-value": {
 		Path:        coreValidationPath,
 		Functions:   []string{"validateContainerCommon"},
-		Digest:      "sha256:8f708a22858be520690bd972483bfcc649bcc37ee757c38dd24113e2bfa19ae0",
+		Digest:      "sha256:5faccfdc17366a3b44d15e008de1300c70b4622497cd2f80e4eddcfe0e78ac4f",
 		ValidatedAt: validatedAt,
 		Note:        "Ports the terminationMessagePolicy switch. The empty case is skipped rather than reported Required, because defaulting supplies it.",
 	},
@@ -201,7 +216,7 @@ var upstreamRefs = map[string]runtime.UpstreamRef{
 		Additional: []runtime.UpstreamRef{{
 			Path:        "pkg/apis/apps/validation/validation.go",
 			Functions:   []string{"volumesToAddForTemplates", "ValidateStatefulSetSpec"},
-			Digest:      "sha256:7555e6f4f97cd7946d82c95c278c85b64dde81bd20597d22a0ebaea3f6e845a0",
+			Digest:      "sha256:b682be8b575a347e74aa38aaf1545ae794b85077efb44df335648c55896d55e2",
 			ValidatedAt: validatedAt,
 			Note: "Supplies the volume set the mount rule is evaluated against. volumesToAddForTemplates builds " +
 				"one volume per claim template; ValidateStatefulSetSpec is cited with it because the precedence " +
@@ -242,7 +257,7 @@ var upstreamRefs = map[string]runtime.UpstreamRef{
 	"kubernetes/pod-spec/affinity-node-selector-invalid": {
 		Path:        coreValidationPath,
 		Functions:   []string{"ValidatePodSpec"},
-		Digest:      "sha256:29b2c14aa676080fcdd79baf32563b9b20e3c616763a2eb42dd07ab58ad490b6",
+		Digest:      "sha256:7fe0ccc1db305424be84aec7173bfd5951e7c587b684120f615c67ddfe3543d1",
 		ValidatedAt: validatedAt,
 		Note:        "Ports the unversionedvalidation.ValidateLabels(spec.NodeSelector, ...) call in ValidatePodSpec: nodeSelector keys must be qualified names and values valid label values.",
 	},
@@ -263,14 +278,14 @@ var upstreamRefs = map[string]runtime.UpstreamRef{
 	"kubernetes/pod-spec/service-account-name-invalid": {
 		Path:        coreValidationPath,
 		Functions:   []string{"ValidatePodSpec"},
-		Digest:      "sha256:29b2c14aa676080fcdd79baf32563b9b20e3c616763a2eb42dd07ab58ad490b6",
+		Digest:      "sha256:7fe0ccc1db305424be84aec7173bfd5951e7c587b684120f615c67ddfe3543d1",
 		ValidatedAt: validatedAt,
 		Note:        "Ports the ValidateServiceAccountName(spec.ServiceAccountName, false) call in ValidatePodSpec. ValidateServiceAccountName is an alias for apimachinery NameIsDNSSubdomain (generic.go), i.e. IsDNS1123Subdomain.",
 	},
 	"kubernetes/pod-spec/active-deadline-seconds-negative": {
 		Path:        coreValidationPath,
 		Functions:   []string{"ValidatePodSpec"},
-		Digest:      "sha256:29b2c14aa676080fcdd79baf32563b9b20e3c616763a2eb42dd07ab58ad490b6",
+		Digest:      "sha256:7fe0ccc1db305424be84aec7173bfd5951e7c587b684120f615c67ddfe3543d1",
 		ValidatedAt: validatedAt,
 		Note: "Ports the activeDeadlineSeconds InclusiveRangeError(1, math.MaxInt32) branch in ValidatePodSpec, " +
 			"both bounds. The note here previously claimed the upper bound was unreachable through int32 " +
@@ -290,14 +305,14 @@ var upstreamRefs = map[string]runtime.UpstreamRef{
 	"kubernetes/resources/resource-requests-greater-than-limits": {
 		Path:        coreValidationPath,
 		Functions:   []string{"validateResourceRequirements"},
-		Digest:      "sha256:ebd45fa41579856ed97f11415251a6cf9664e0f1c24da20bdfce141cc5b1b155",
+		Digest:      "sha256:5d97f216a839012e0ed128667ab624a0349f0c47341f6f9b9aa3128ddfbb9c66",
 		ValidatedAt: validatedAt,
-		Note:        "Ports the \"must be less than or equal to <resource> limit\" branch only. The stricter must-be-equal branch for non-overcommittable resources and the Required-limit branch are not ported, since both depend on helper.IsOvercommitAllowed.",
+		Note:        "Ports the \"must be less than or equal to <resource> limit\" branch only. The stricter must-be-equal branch for non-overcommittable resources and the Required-limit branch are not ported, since both depend on helper.IsOvercommitAllowed. Also not ported: v1.38.0's limit-only-resource branch, which rejects a limit-only resource named in requests with a Forbidden error and skips the comparison for it; this check keeps applying the comparison branch to such resources, and the API server rejects the manifest either way.",
 	},
 	"kubernetes/resources/resource-quantity-negative": {
 		Path:        coreValidationPath,
 		Functions:   []string{"ValidateResourceQuantityValue", "ValidateNonnegativeQuantity"},
-		Digest:      "sha256:09f5e2fd561041a660d4987328c7a228b5918bdc91e16e0557f0a77d97d2743f",
+		Digest:      "sha256:467dc60c228fec5b3a6df84745f23d1f5e317189ce66011ef5687b8fb3aedd91",
 		ValidatedAt: validatedAt,
 		Note:        "Ports ValidateNonnegativeQuantity, reached from validateResourceRequirements for every entry of resources.requests and resources.limits. The integer-resource branch of ValidateResourceQuantityValue is not ported.",
 	},
@@ -399,14 +414,14 @@ var upstreamRefs = map[string]runtime.UpstreamRef{
 	"kubernetes/core/resourcequota-hard-invalid": {
 		Path:        coreValidationPath,
 		Functions:   []string{"ValidateResourceQuotaSpec", "ValidateResourceQuotaResourceName"},
-		Digest:      "sha256:af9133fdbf0ed46bab48e778d94f5c180c2df434749ae893cfc66c5087ea7019",
+		Digest:      "sha256:9b14e808689371d349e39c5178849d4b7aebd8491a7941ab3cef54f52883216d",
 		ValidatedAt: validatedAt,
 		Note:        "Ports the qualified-name half of ValidateResourceQuotaResourceName as applied to every key of spec.hard; the standard-resource-prefix branch is not ported.",
 	},
 	"kubernetes/core/resourcequota-hard-negative": {
 		Path:        coreValidationPath,
 		Functions:   []string{"ValidateResourceQuotaSpec", "ValidateResourceQuantityValue"},
-		Digest:      "sha256:22aa55408c0e636bd89987ad9b44672f8d9f375fec3708d6faa90d52ab921266",
+		Digest:      "sha256:c5c7700db38e3472ec320225e45ede3e786fefc6592cc7146f0e36587ce6756a",
 		ValidatedAt: validatedAt,
 		Note:        "Ports the ValidateNonnegativeQuantity path of ValidateResourceQuantityValue as applied to every value of spec.hard; the integer-resource branch is not ported.",
 	},

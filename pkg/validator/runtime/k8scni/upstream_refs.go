@@ -15,7 +15,7 @@ const ovnRepo = "ovn-kubernetes/ovn-kubernetes"
 // in go.mod by a Go pseudo-version (an untagged commit), which
 // `task verify:upstream-refs` resolves to this same trailing hash - see
 // pkg/validator/runtime/upstream.go's ValidatedAt doc comment.
-const ovnValidatedAt = "bdd160d3e19f"
+const ovnValidatedAt = "ae46d3431bf0"
 
 // upstreamRefs cites the exact upstream function each check in this package
 // ports or imports. See pkg/validator/runtime/upstream.go for why a

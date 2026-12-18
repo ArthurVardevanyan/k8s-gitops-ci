@@ -85,7 +85,7 @@ RUN CGO_ENABLED=0 GOOS=linux GOARCH="${GOARCH}" \
 # binaries, Node.js linter tooling, and copies the cross-compiled binary
 # from the builder stage.  The per-arch download logic (`uname -m`) makes
 # this stage work with `podman build --platform linux/amd64,linux/arm64`.
-FROM registry.access.redhat.com/ubi10/ubi-minimal:10.2-1793863917@sha256:c3fe95ec9f53a3888c47314eb4d08bde09ebde646a428137b445091afe1daf89 AS runtime
+FROM registry.access.redhat.com/ubi10/ubi-minimal:10.2-1794227009@sha256:f0c7b9ae9914fcf183e7c36fc46864903c2d2caf3af327421913ae54b3d29e94 AS runtime
 
 # Build-time metadata (re-declared so build-args from the workflow flow into
 # this stage and can be used in LABEL instructions below).
@@ -104,24 +104,24 @@ LABEL org.opencontainers.image.title="k8s-gitops-ci" \
       org.opencontainers.image.revision="${BUILD_COMMIT}" \
       org.opencontainers.image.created="${BUILD_TIME}" \
       org.opencontainers.image.ref.name="${BUILD_VERSION}" \
-      org.opencontainers.image.base.name="registry.access.redhat.com/ubi10/ubi-minimal:10.2-1789645153" \
-      org.opencontainers.image.base.digest="sha256:04febb4a74cc9ef3eca05ef851d92957276cc6e82fe8cb1ee44abf5114d440d8"
+      org.opencontainers.image.base.name="registry.access.redhat.com/ubi10/ubi-minimal:10.2-1794227009" \
+      org.opencontainers.image.base.digest="sha256:f0c7b9ae9914fcf183e7c36fc46864903c2d2caf3af327421913ae54b3d29e94"
 
 # ── Version pins for vendored CLI tools ───────────────────────────────────
 # Downstream consumers can override these at build time (e.g. `--build-arg
 # GH_VERSION=2.100.0`); the defaults here are stable and versioned.
 # renovate: datasource=github-releases depName=cli/cli versioning=semver
-ARG GH_VERSION=2.101.0
+ARG GH_VERSION=2.108.0
 # renovate: datasource=gitlab-releases depName=gitlab-org/cli versioning=semver
-ARG GLAB_VERSION=1.118.0
+ARG GLAB_VERSION=1.140.0
 # renovate: datasource=github-releases depName=kubernetes-sigs/kustomize extractVersion=/(.*)$/ versioning=semver
-ARG KUSTOMIZE_VERSION=5.8.1
+ARG KUSTOMIZE_VERSION=5.8.3
 # renovate: datasource=github-releases depName=koalaman/shellcheck versioning=semver
-ARG SHELLCHECK_VERSION=0.11.0
+ARG SHELLCHECK_VERSION=0.12.0
 # renovate: datasource=npm depName=prettier versioning=semver
-ARG PRETTIER_VERSION=3.5.3
+ARG PRETTIER_VERSION=3.10.3
 # renovate: datasource=npm depName=markdownlint-cli versioning=semver
-ARG MARKDOWNLINT_CLI_VERSION=0.44.0
+ARG MARKDOWNLINT_CLI_VERSION=0.50.1
 
 # ── OS packages (available in UBI repos) ──────────────────────────────────
 RUN microdnf install -y --nodocs --setopt=install_weak_deps=0 \

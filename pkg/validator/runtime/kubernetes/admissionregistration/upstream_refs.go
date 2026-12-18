@@ -10,7 +10,7 @@ import (
 const admissionregistrationValidationPath = "pkg/apis/admissionregistration/validation/validation.go"
 
 // validatedAt is the kubernetes/kubernetes tag every digest below was taken at.
-const validatedAt = "v1.37.1"
+const validatedAt = "v1.38.0"
 
 // Digests over validateMutatingWebhook and validateValidatingWebhook. The two
 // functions are near-identical but not equal (only the mutating variant

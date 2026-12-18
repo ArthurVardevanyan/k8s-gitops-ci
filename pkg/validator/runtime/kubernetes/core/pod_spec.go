@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/validate/content"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/util/validation"
 	"k8s.io/apimachinery/pkg/util/validation/field"
@@ -177,7 +178,7 @@ func (c podSpecNodeSelectorInvalidCheck) Run(data []byte, source string) []runti
 	}
 	var findings []runtime.Finding
 	for key, value := range info.PodSpec.NodeSelector {
-		if errs := validation.IsQualifiedName(key); len(errs) > 0 {
+		if errs := content.IsLabelKey(key); len(errs) > 0 {
 			findings = append(findings, runtime.Finding{
 				RuleID: c.ID(), RuleTitle: c.Title(),
 				Finding: check.Finding{
@@ -188,7 +189,7 @@ func (c podSpecNodeSelectorInvalidCheck) Run(data []byte, source string) []runti
 			})
 			continue
 		}
-		if errs := validation.IsValidLabelValue(value); len(errs) > 0 {
+		if errs := content.IsLabelValue(value); len(errs) > 0 {
 			findings = append(findings, runtime.Finding{
 				RuleID: c.ID(), RuleTitle: c.Title(),
 				Finding: check.Finding{
@@ -224,7 +225,7 @@ func (c podSpecAffinityInvalidCheck) Run(data []byte, source string) []runtime.F
 		if na != nil && na.RequiredDuringSchedulingIgnoredDuringExecution != nil {
 			for i, term := range na.RequiredDuringSchedulingIgnoredDuringExecution.NodeSelectorTerms {
 				for j, me := range term.MatchExpressions {
-					if errs := validation.IsQualifiedName(me.Key); len(errs) > 0 {
+					if errs := content.IsLabelKey(me.Key); len(errs) > 0 {
 						findings = append(findings, runtime.Finding{
 							RuleID: c.ID(), RuleTitle: c.Title(),
 							Finding: check.Finding{
@@ -236,7 +237,7 @@ func (c podSpecAffinityInvalidCheck) Run(data []byte, source string) []runtime.F
 					}
 				}
 				for j, mf := range term.MatchFields {
-					if errs := validation.IsQualifiedName(mf.Key); len(errs) > 0 {
+					if errs := content.IsLabelKey(mf.Key); len(errs) > 0 {
 						findings = append(findings, runtime.Finding{
 							RuleID: c.ID(), RuleTitle: c.Title(),
 							Finding: check.Finding{
@@ -293,7 +294,7 @@ func checkPodAffinityLabelSelector(selector *metav1.LabelSelector, i int, msgPre
 	}
 	psPath := termPath.Child("labelSelector")
 	for j, expr := range selector.MatchExpressions {
-		if errs := validation.IsQualifiedName(expr.Key); len(errs) > 0 {
+		if errs := content.IsLabelKey(expr.Key); len(errs) > 0 {
 			*findings = append(*findings, runtime.Finding{
 				RuleID: "kubernetes/pod-spec/pod-affinity-invalid", RuleTitle: "Pod Affinity Labels Must Be Valid",
 				Finding: check.Finding{
@@ -305,7 +306,7 @@ func checkPodAffinityLabelSelector(selector *metav1.LabelSelector, i int, msgPre
 		}
 	}
 	for j, sel := range selector.MatchLabels {
-		if errs := validation.IsQualifiedName(j); len(errs) > 0 {
+		if errs := content.IsLabelKey(j); len(errs) > 0 {
 			*findings = append(*findings, runtime.Finding{
 				RuleID: "kubernetes/pod-spec/pod-affinity-invalid", RuleTitle: "Pod Affinity Labels Must Be Valid",
 				Finding: check.Finding{
@@ -315,7 +316,7 @@ func checkPodAffinityLabelSelector(selector *metav1.LabelSelector, i int, msgPre
 				},
 			})
 		}
-		if errs := validation.IsValidLabelValue(sel); len(errs) > 0 {
+		if errs := content.IsLabelValue(sel); len(errs) > 0 {
 			*findings = append(*findings, runtime.Finding{
 				RuleID: "kubernetes/pod-spec/pod-affinity-invalid", RuleTitle: "Pod Affinity Labels Must Be Valid",
 				Finding: check.Finding{
@@ -351,7 +352,7 @@ func (c podSpecTopologySpreadInvalidCheck) Run(data []byte, source string) []run
 		}
 		psPath := field.NewPath(info.PodSpecPath).Child("topologySpreadConstraints").Index(i).Child("labelSelector")
 		for j, expr := range tc.LabelSelector.MatchExpressions {
-			if errs := validation.IsQualifiedName(expr.Key); len(errs) > 0 {
+			if errs := content.IsLabelKey(expr.Key); len(errs) > 0 {
 				findings = append(findings, runtime.Finding{
 					RuleID: c.ID(), RuleTitle: c.Title(),
 					Finding: check.Finding{
@@ -363,7 +364,7 @@ func (c podSpecTopologySpreadInvalidCheck) Run(data []byte, source string) []run
 			}
 		}
 		for j, sel := range tc.LabelSelector.MatchLabels {
-			if errs := validation.IsQualifiedName(j); len(errs) > 0 {
+			if errs := content.IsLabelKey(j); len(errs) > 0 {
 				findings = append(findings, runtime.Finding{
 					RuleID: c.ID(), RuleTitle: c.Title(),
 					Finding: check.Finding{
@@ -373,7 +374,7 @@ func (c podSpecTopologySpreadInvalidCheck) Run(data []byte, source string) []run
 					},
 				})
 			}
-			if errs := validation.IsValidLabelValue(sel); len(errs) > 0 {
+			if errs := content.IsLabelValue(sel); len(errs) > 0 {
 				findings = append(findings, runtime.Finding{
 					RuleID: c.ID(), RuleTitle: c.Title(),
 					Finding: check.Finding{
@@ -483,7 +484,7 @@ func (c podSpecReadinessGateInvalidCheck) Run(data []byte, source string) []runt
 			})
 			continue
 		}
-		if errs := validation.IsQualifiedName(string(gate.ConditionType)); len(errs) > 0 {
+		if errs := content.IsLabelKey(string(gate.ConditionType)); len(errs) > 0 {
 			findings = append(findings, runtime.Finding{
 				RuleID: c.ID(), RuleTitle: c.Title(),
 				Finding: check.Finding{
