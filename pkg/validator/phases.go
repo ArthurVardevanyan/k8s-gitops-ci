@@ -454,6 +454,25 @@ func runLintAndStaticChecks(changed []string, opts Options, res *Result, log *lo
 				}
 				yamlFiles = filesNotCovered(yamlFiles, covered)
 			}
+			// Verbose-only: the exact raw-pass file selection - the changed
+			// YAML left after every exclusion above and the rendered-overlay
+			// coverage subtraction - so a clean run's "N valid" summary is
+			// always attributable to concrete files ("which files did the
+			// raw pass validate that the rendered pass did not?"). Files
+			// without a root apiVersion/kind are in this set but skipped
+			// inside ValidateFiles; the skip note names them separately.
+			// Capped so a huge changeset can't emit one enormous line; the
+			// total count is always exact.
+			const maxListedRawSelection = 50
+			if len(yamlFiles) == 0 {
+				sl.Debug("kubeconform raw: validating 0 file(s)")
+			} else {
+				list := strings.Join(yamlFiles, ", ")
+				if len(yamlFiles) > maxListedRawSelection {
+					list = fmt.Sprintf("%s (+%d more)", strings.Join(yamlFiles[:maxListedRawSelection], ", "), len(yamlFiles)-maxListedRawSelection)
+				}
+				sl.Debug("kubeconform raw: validating %d file(s): %s", len(yamlFiles), list)
+			}
 			var kcRes *kubeconform.Result
 			// A tool-level failure (only kubeconform validator construction
 			// can fail here) must never masquerade as a clean run or a

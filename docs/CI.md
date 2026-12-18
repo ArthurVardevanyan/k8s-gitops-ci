@@ -379,6 +379,15 @@ rendered to validate).") rather than the generic "no rendered overlays"
 reason (which would be factually wrong when the changeset does touch
 overlays).
 
+- **Raw pass file selection (`--verbose`):** a clean raw pass otherwise only
+  logs its summary, so under `--verbose` it additionally logs the selected
+  files (`kubeconform raw: validating N file(s): ...`) — the changed YAML
+  left after every exclusion above and the rendered-overlay coverage
+  subtraction — making the "N valid" count attributable to concrete files
+  ("what did the raw pass validate that the rendered pass did not?"). The
+  listed paths are capped at 50 with a `(+N more)` suffix; the count is
+  always exact.
+
 - **Package:** `pkg/lint/kubeconform`
 - **Helm chart templates excluded:** raw files under a chart's `templates/`
   directory (a `templates/` dir whose parent has a `Chart.yaml`, see
