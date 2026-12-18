@@ -894,6 +894,9 @@ func runBuildAndPostBuild(changed []string, opts Options, res *Result, log *logg
 		// the raw kubeconform "passed" line is always shown.
 		log.Info("kubeconform (rendered): %s", renderedKc.Summary())
 		res.Sections = append(res.Sections, ComposeKubeconformRenderedSection(renderedKc))
+		if renderedKc.Invalid > 0 || renderedKc.Errors > 0 {
+			log.ErrorInSection("Kubeconform (Rendered)", "%s", renderedKc.Summary())
+		}
 
 		// CEL validation over the same rendered overlay output. Compiles
 		// x-kubernetes-validations rules from the embedded CRD schemas

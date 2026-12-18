@@ -352,7 +352,9 @@ Schema-validation runs in two complementary passes:
   source, and does so in a bounded worker pool (`validator.Workers`,
   `runtime.NumCPU()*2`). No overlay is re-rendered for kubeconform; it reuses
   the Build phase's render. Overlays that failed to build were already reported
-  as build errors and simply aren't validated here.
+  as build errors and simply aren't validated here. Invalid or errored
+  manifests in this pass are blocking (the run fails) and the
+  "Kubeconform (Rendered)" section appears in the PR comment.
 
 Under `--lint-only` (no Build YAML phase), only the **raw** pass runs — there
 is no rendered output to validate.
@@ -2048,7 +2050,8 @@ status icons). In short: one PR comment, each top-level section a
 collapsible `<details>` block - PR Checks (whose title/unsigned-commits/
 pr-checklist sub-items are gateable via `--disable-checks`; see
 [Validation Steps](#validation-steps) above), Linting, Static Checks,
-Kustomize Build, Scaffold Validation, Scaffold Drift Protection,
+Kustomize Build, Kubeconform (Rendered) (when a rendered overlay exists),
+Scaffold Validation, Scaffold Drift Protection,
 Resource Compliance, and CI Notes, plus NetworkAttachmentDefinition
 Validation when a NAD is present in the rendered-overlay chain and Kyverno
 Policies when the opt-in `kyverno` step is enabled (see
