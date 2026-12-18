@@ -1,7 +1,9 @@
 package validator
 
 import (
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/ArthurVardevanyan/k8s-gitops-ci/pkg/lint/kubeconform"
@@ -137,5 +139,102 @@ func TestKubeconformSchemaOpts_LazyExtract(t *testing.T) {
 	defer cleanup()
 	if kcOpts.SchemaLocations == nil {
 		t.Error("expected default schema locations to be set")
+	}
+}
+
+// TestRunAll_RenderedKubeconformFailureBlocks guards the real bug behind a
+// downstream false-green: runBuildAndPostBuild composed the StatusError
+// "Kubeconform (Rendered)" section for invalid rendered manifests but never
+// called log.ErrorInSection for it (unlike the raw Linting "Kubeconform"
+// sub-check), so res.Logger.HasFailures() - and thus Result.Failed() and the
+// "pipeline" exit code - stayed false even with a visibly-❌ section in the
+// report. The raw pass deliberately excludes overlay-covered files because
+// the rendered pass is authoritative for them, so nothing else caught it
+// either. Mirrors TestRunAll_KustomizeFixFindingBlocks's shape: a real RunAll
+// over a temp fixture repo. The fixture injects its own strict schema dir via
+// Options.SchemaDir so the failure is deterministic and independent of the
+// embedded schema bundle's pins; kustomize build is still shelled out to, so
+// this needs the real binaries - matching the exec.LookPath+t.Skip pattern
+// already used elsewhere in this repo for CLI-wrapping tests.
+func TestRunAll_RenderedKubeconformFailureBlocks(t *testing.T) {
+	if _, err := exec.LookPath("kustomize"); err != nil {
+		t.Skip("kustomize not installed")
+	}
+	if _, err := exec.LookPath("prettier"); err != nil {
+		t.Skip("prettier not installed")
+	}
+	d := t.TempDir()
+	app := filepath.Join(d, "myapp")
+	// A strict schema for a fake CR kind: any spec field beyond "size" is
+	// rejected (additionalProperties: false), so the fixture below trips
+	// rendered schema validation deterministically.
+	schemaDir := filepath.Join(t.TempDir(), "schemas")
+	mustWrite(t, filepath.Join(schemaDir, "custom-standalone-strict", "widget-example.com-v1beta1.json"), `{
+  "type": "object",
+  "properties": {
+    "apiVersion": {"type": "string"},
+    "kind": {"type": "string"},
+    "metadata": {"type": "object"},
+    "spec": {
+      "type": "object",
+      "properties": {
+        "size": {"type": "integer"}
+      },
+      "additionalProperties": false
+    }
+  }
+}
+`)
+	// Every other check is kept clean (canonical kustomization form,
+	// namespace set, sync-options annotation) so the schema violation is the
+	// ONLY thing that can make Failed() true.
+	const kustomizationHeader = "apiVersion: kustomize.config.k8s.io/v1beta1\nkind: Kustomization\n"
+	mustWrite(t, filepath.Join(app, "base", "kustomization.yaml"), kustomizationHeader+"resources:\n- widget.yaml\n")
+	mustWrite(t, filepath.Join(app, "base", "widget.yaml"), `apiVersion: example.com/v1beta1
+kind: Widget
+metadata:
+  name: my-widget
+  namespace: default
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+spec:
+  size: 3
+  futureField: true
+`)
+	mustWrite(t, filepath.Join(app, "overlays", "prod", "kustomization.yaml"), kustomizationHeader+"resources:\n- ../../base\n")
+	// Restore the package-level hookBuildRoot (this test is not t.Parallel()
+	// because it writes that global - see hook_wiring_test.go), otherwise
+	// later tests would build into the t.TempDir() that cleanup deletes.
+	prevBuildRoot := hookBuildRoot
+	t.Cleanup(func() { hookBuildRoot = prevBuildRoot })
+	hookBuildRoot = filepath.Join(t.TempDir(), "builds")
+
+	res, err := RunAll(Options{Dirs: []string{d}, SchemaDir: schemaDir, HookSource: "local"})
+	if err != nil {
+		t.Fatalf("RunAll: %v", err)
+	}
+	// Assert on the specific section rather than Result.Failed(): unrelated
+	// checks in a minimal fixture can also fail the run, which would mask
+	// this regression.
+	if res.Logger == nil {
+		t.Fatal("expected RunAll to return a Logger")
+	}
+	found := false
+	for _, name := range res.Logger.FailedSections() {
+		if name == SectionKubeconformRendered {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected a rendered kubeconform failure to be recorded as a failed logger section, got %v", res.Logger.FailedSections())
+	}
+	var kc ReportSection
+	for _, s := range res.Sections {
+		if s.Name == SectionKubeconformRendered {
+			kc = s
+		}
+	}
+	if kc.Status != StatusError || !strings.Contains(kc.Body, "Widget") {
+		t.Errorf("expected the Kubeconform (Rendered) section to report the invalid Widget, got:\n%+v", kc)
 	}
 }

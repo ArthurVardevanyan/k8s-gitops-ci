@@ -1247,3 +1247,31 @@ func TestPostComment_NotQuietPostsFullComment(t *testing.T) {
 		t.Errorf("expected a comment to be posted in non-quiet mode, got log:\n%s", log)
 	}
 }
+
+// TestComposeSections_ReusesKubeconformRenderedSection guards the "produced
+// but never surfaced" bug for the rendered schema-validation pass: phases.go
+// appends a "Kubeconform (Rendered)" section (StatusError on invalid
+// manifests), but composeSections' name whitelist omitted it, so the PR
+// comment showed a clean report while the run had a schema failure.
+func TestComposeSections_ReusesKubeconformRenderedSection(t *testing.T) {
+	res := &Result{
+		ValidatorResult: &validator.Result{
+			Sections: []validator.ReportSection{
+				{Name: validator.SectionKubeconformRendered, Body: "real rendered kubeconform body", Status: validator.StatusError},
+			},
+		},
+	}
+	sections := composeSections(res, Options{})
+	var found *validator.ReportSection
+	for i := range sections {
+		if sections[i].Name == validator.SectionKubeconformRendered {
+			found = &sections[i]
+		}
+	}
+	if found == nil {
+		t.Fatal("expected a Kubeconform (Rendered) section to be present")
+	}
+	if found.Body != "real rendered kubeconform body" || found.Status != validator.StatusError {
+		t.Errorf("expected the section to be reused verbatim with its error status, got: %+v", *found)
+	}
+}

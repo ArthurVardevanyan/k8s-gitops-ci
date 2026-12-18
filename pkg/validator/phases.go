@@ -886,14 +886,22 @@ func runBuildAndPostBuild(changed []string, opts Options, res *Result, log *logg
 	}
 
 	if len(renderedOverlays) > 0 {
-		kcOpts, kcCleanup := kubeconformSchemaOpts(opts)
-		renderedKc := validateRenderedOverlays(renderedOverlays, kcOpts, Workers(opts))
-		kcCleanup()
-		// Always visible on the console (even on a clean pass - the report
-		// section for this pass is only printed when it fails), mirroring how
-		// the raw kubeconform "passed" line is always shown.
-		log.Info("kubeconform (rendered): %s", renderedKc.Summary())
-		res.Sections = append(res.Sections, ComposeKubeconformRenderedSection(renderedKc))
+		// Same step ID as the raw linting pass, so `--disable-checks
+		// kubeconform` silences both passes (the only opt-out for schema
+		// noise from a schema pin that lags a consumer's operators).
+		if stepEnabled(stepKubeconform, disabled, enabled) {
+			kcOpts, kcCleanup := kubeconformSchemaOpts(opts)
+			renderedKc := validateRenderedOverlays(renderedOverlays, kcOpts, Workers(opts))
+			kcCleanup()
+			// Always visible on the console (even on a clean pass - the report
+			// section for this pass is only printed when it fails), mirroring how
+			// the raw kubeconform "passed" line is always shown.
+			log.Info("kubeconform (rendered): %s", renderedKc.Summary())
+			res.Sections = append(res.Sections, ComposeKubeconformRenderedSection(renderedKc))
+			if renderedKc.Invalid > 0 || renderedKc.Errors > 0 {
+				log.ErrorInSection(SectionKubeconformRendered, "%s", renderedKc.Summary())
+			}
+		}
 
 		// CEL validation over the same rendered overlay output. Compiles
 		// x-kubernetes-validations rules from the embedded CRD schemas
