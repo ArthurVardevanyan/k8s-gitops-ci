@@ -5,4 +5,5 @@
 package namespace
 
 // ExtraResourceScope allows org layers to extend resourceScope without edits.
-var ExtraResourceScope = map[string]bool{}
+var ExtraResourceScope = map[string]bool{
+}
