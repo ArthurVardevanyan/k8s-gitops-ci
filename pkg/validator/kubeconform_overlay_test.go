@@ -202,6 +202,11 @@ spec:
   futureField: true
 `)
 	mustWrite(t, filepath.Join(app, "overlays", "prod", "kustomization.yaml"), kustomizationHeader+"resources:\n- ../../base\n")
+	// Restore the package-level hookBuildRoot (this test is not t.Parallel()
+	// because it writes that global - see hook_wiring_test.go), otherwise
+	// later tests would build into the t.TempDir() that cleanup deletes.
+	prevBuildRoot := hookBuildRoot
+	t.Cleanup(func() { hookBuildRoot = prevBuildRoot })
 	hookBuildRoot = filepath.Join(t.TempDir(), "builds")
 
 	res, err := RunAll(Options{Dirs: []string{d}, SchemaDir: schemaDir, HookSource: "local"})
