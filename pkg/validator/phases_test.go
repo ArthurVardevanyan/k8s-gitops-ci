@@ -1,6 +1,7 @@
 package validator
 
 import (
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -412,6 +413,71 @@ func TestRunAll_KubeconformSkipsNonManifestFlatYAML(t *testing.T) {
 	}
 	if !strings.Contains(kc.Body, "non-manifest") || !strings.Contains(kc.Body, "inventory.yml") {
 		t.Errorf("expected the Kubeconform section to surface skipped non-manifest files, got:\n%s", kc.Body)
+	}
+}
+
+// TestRunAll_VerboseLogsKubeconformRawSelection guards the --verbose-only
+// console line listing the raw kubeconform pass' selected files (the
+// changed YAML left after every exclusion and the rendered-overlay coverage
+// subtraction): a clean raw pass otherwise only ever logs "N valid", with no
+// way to attribute those N files to the changeset. Verbose adds the list;
+// a non-verbose run must stay silent about it. Captured-stdout technique
+// mirrors pkg/pipeline's TestRun_UsesProviderPipelineHeaderForLogHeader.
+func TestRunAll_VerboseLogsKubeconformRawSelection(t *testing.T) {
+	d := t.TempDir()
+	mustWrite(t, filepath.Join(d, "pod.yaml"), "apiVersion: v1\nkind: Pod\nmetadata:\n  name: test-pod\n  namespace: default\nspec:\n  containers:\n  - name: main\n    image: nginx@sha256:0000000000000000000000000000000000000000000000000000000000000000\n")
+	mustWrite(t, filepath.Join(d, "inventory.yml"), "webservers:\n  hosts:\n    web-0:\n      ansible_host: web-0.example.com\n")
+
+	capture := func(verbose bool) string {
+		origStdout := os.Stdout
+		r, w, err := os.Pipe()
+		if err != nil {
+			t.Fatalf("os.Pipe: %v", err)
+		}
+		// Drain concurrently: the pipe buffer is ~64KiB and a full RunAll
+		// (plus any lint CLI inheriting the hijacked stdout) easily writes
+		// more, which would block the writer forever if we only started
+		// reading after w.Close().
+		type drained struct {
+			out string
+			err error
+		}
+		captured := make(chan drained, 1)
+		go func() {
+			b, readErr := io.ReadAll(r)
+			captured <- drained{string(b), readErr}
+		}()
+		os.Stdout = w
+		// Restore via defer so a t.Fatalf below (or a RunAll panic) can
+		// never leave the test binary's stdout hijacked.
+		defer func() {
+			os.Stdout = origStdout
+			_ = r.Close()
+		}()
+		_, runErr := RunAll(Options{
+			Dirs:           []string{d},
+			LintOnly:       true,
+			Verbose:        verbose,
+			DisabledChecks: []string{"kustomize-fix", "markdownlint", "prettier", "shellcheck", "golangci"},
+		})
+		_ = w.Close()
+		if runErr != nil {
+			t.Fatalf("RunAll: %v", runErr)
+		}
+		got := <-captured
+		if got.err != nil {
+			t.Fatalf("reading captured stdout: %v", got.err)
+		}
+		return got.out
+	}
+
+	verboseOut := capture(true)
+	if !strings.Contains(verboseOut, "kubeconform raw: validating") || !strings.Contains(verboseOut, "pod.yaml") {
+		t.Errorf("expected --verbose to log the raw kubeconform file selection (with pod.yaml), got:\n%s", verboseOut)
+	}
+	quietOut := capture(false)
+	if strings.Contains(quietOut, "kubeconform raw:") {
+		t.Errorf("expected no raw-selection line without --verbose, got:\n%s", quietOut)
 	}
 }
 
