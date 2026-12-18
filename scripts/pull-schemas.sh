@@ -4,7 +4,7 @@ set -euo pipefail
 : "${SCHEMA_REPO:=https://github.com/ArthurVardevanyan/kubernetes-json-schema}"
 : "${SCHEMA_REPO_BRANCH:=main}"
 # renovate: datasource=git-refs depName=ArthurVardevanyan/kubernetes-json-schema
-: "${SCHEMA_REPO_SHA:=ee54e8eb0d8b678049d8a77e865d20136715f241}"
+: "${SCHEMA_REPO_SHA:=4e187691dbdbf2d7b99cf2811d8917749d30461b}"
 : "${XDG_CACHE_HOME:=${HOME}/.cache}"
 : "${SCHEMA_CACHE:=${XDG_CACHE_HOME}/k8s-gitops-ci/kubernetes-json-schema}"
 : "${OUTPUT:=pkg/lint/kubeconform/schemas/schemas.tar.gz}"
@@ -67,7 +67,7 @@ mkdir -p "${TMP_DIR}/kubernetes-json-schema"
 
 for dir in custom-standalone-strict master-local master-standalone-strict; do
   if [[ -d "${SCHEMA_CACHE}/${dir}" ]]; then
-    cp -r "${SCHEMA_CACHE}/${dir}" "${TMP_DIR}/kubernetes-json-schema/${dir}"
+    cp -R "${SCHEMA_CACHE}/${dir}" "${TMP_DIR}/kubernetes-json-schema/${dir}"
   fi
 done
 
@@ -87,7 +87,7 @@ done
 # producing a non-reproducible archive that quietly busts Go's cache.
 if command -v gtar >/dev/null 2>&1; then
   TAR=gtar
-elif tar --version 2>/dev/null | grep -q 'GNU tar'; then
+elif grep -q 'GNU tar' < <(tar --version 2>/dev/null); then
   TAR=tar
 else
   echo "ERROR: GNU tar is required to build a reproducible archive," >&2
