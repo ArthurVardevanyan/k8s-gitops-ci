@@ -627,18 +627,23 @@ func composeSections(res *Result, opts Options) []validator.ReportSection {
 		sections = append(sections, validatorSectionOrFallback(res.ValidatorResult, name))
 	}
 
-	// 4–10. Kustomize Build, Scaffold Validation, Scaffold Drift Protection,
-	// Resource Compliance, Runtime Validation, NetworkAttachmentDefinition
-	// Validation, and Kyverno Policies are all omit-when-absent: phases.go
-	// only produces these from runBuildAndPostBuild, which --lint-only skips
-	// entirely (it runs only runLintAndStaticChecks - see validator.RunAll) -
-	// and NAD/Kyverno are additionally opt-in/conditional even when that
-	// phase does run (see below). A "No results." stub for any of these under
-	// --lint-only would misleadingly read as "checked this PR's build output,
-	// found nothing" rather than "this phase never ran for this request" - so
-	// each is appended only when actually present in res.ValidatorResult.Sections.
+	// 4–10. Kustomize Build, Kubeconform, Scaffold Validation, Scaffold Drift
+	// Protection, Resource Compliance, Runtime Validation,
+	// NetworkAttachmentDefinition Validation, and Kyverno Policies are all
+	// omit-when-absent: phases.go only produces these from
+	// runBuildAndPostBuild, which --lint-only skips entirely (it runs only
+	// runLintAndStaticChecks - see validator.RunAll) - and NAD/Kyverno are
+	// additionally opt-in/conditional even when that phase does run (see
+	// below). A "No results." stub for any of these under --lint-only would
+	// misleadingly read as "checked this PR's build output, found nothing"
+	// rather than "this phase never ran for this request" - so each is
+	// appended only when actually present in res.ValidatorResult.Sections.
+	// (Kubeconform is the exception that proves the rule: it's produced by
+	// runLintAndStaticChecks - which --lint-only also runs - combining the
+	// raw and rendered passes into one section, so it's always present; the
+	// omit-when-absent guard still applies for the nil-ValidatorResult edge.)
 	for _, name := range []string{
-		"Kustomize Build", validator.SectionKubeconformRendered, "Scaffold Validation", "Scaffold Drift Protection",
+		"Kustomize Build", validator.SectionKubeconform, "Scaffold Validation", "Scaffold Drift Protection",
 		"Resource Compliance", "Runtime Validation", "NetworkAttachmentDefinition Validation", "Kyverno Policies",
 	} {
 		if s, ok := validatorSection(res.ValidatorResult, name); ok {

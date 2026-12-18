@@ -327,14 +327,20 @@ func TestRunAll_KubeconformDisabledSkipsCheck(t *testing.T) {
 	if res.Logger != nil && res.Logger.HasFailures() {
 		t.Error("expected --disable-checks kubeconform to skip the check entirely, not fail")
 	}
-	var lint ReportSection
+	var lint, kc ReportSection
 	for _, s := range res.Sections {
-		if s.Name == "Linting" {
+		switch s.Name {
+		case "Linting":
 			lint = s
+		case SectionKubeconform:
+			kc = s
 		}
 	}
-	if !strings.Contains(lint.Body, "Disabled.") {
-		t.Errorf("expected the Linting section to show kubeconform as Disabled, got:\n%s", lint.Body)
+	if strings.Contains(lint.Body, "Kubeconform") {
+		t.Errorf("expected kubeconform to no longer render as a Linting sub-check, got:\n%s", lint.Body)
+	}
+	if !strings.Contains(kc.Body, "Disabled") {
+		t.Errorf("expected the Kubeconform section to show the step as Disabled (never silent), got:\n%+v", kc)
 	}
 }
 
@@ -384,7 +390,7 @@ func TestRunAll_DocChecksSkipKnownNonManifestFiles(t *testing.T) {
 // gate: flat, non-kustomize/helm YAML with no root apiVersion/kind (an
 // Ansible inventory, an NMState config) must be skipped by kubeconform
 // rather than tripping "missing 'kind' key", and the skip must surface as a
-// non-blocking note in the Linting section (never silent) so a genuinely
+// non-blocking note in the Kubeconform section (never silent) so a genuinely
 // header-less manifest stays visible for a human to catch.
 func TestRunAll_KubeconformSkipsNonManifestFlatYAML(t *testing.T) {
 	d := t.TempDir()
@@ -398,14 +404,14 @@ func TestRunAll_KubeconformSkipsNonManifestFlatYAML(t *testing.T) {
 	if res.Logger != nil && res.Logger.HasFailures() {
 		t.Errorf("expected flat non-manifest YAML to be skipped by kubeconform, not fail")
 	}
-	var lint ReportSection
+	var kc ReportSection
 	for _, s := range res.Sections {
-		if s.Name == "Linting" {
-			lint = s
+		if s.Name == SectionKubeconform {
+			kc = s
 		}
 	}
-	if !strings.Contains(lint.Body, "non-manifest") || !strings.Contains(lint.Body, "inventory.yml") {
-		t.Errorf("expected the Linting section to surface skipped non-manifest files, got:\n%s", lint.Body)
+	if !strings.Contains(kc.Body, "non-manifest") || !strings.Contains(kc.Body, "inventory.yml") {
+		t.Errorf("expected the Kubeconform section to surface skipped non-manifest files, got:\n%s", kc.Body)
 	}
 }
 

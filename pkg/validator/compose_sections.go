@@ -232,17 +232,18 @@ func composeParentFromChildren(name string, children []ReportSection) ReportSect
 }
 
 // ComposeLintingSection renders the Linting section. Every linter
-// (markdownlint, prettier, shellcheck, golangci, kubeconform) is always
+// (markdownlint, prettier, shellcheck, golangci) is always
 // rendered as its own nested sub-dropdown showing its pass/skip/fail state
 // (driven by outcomes), so the full breakdown is visible even when
 // everything passed - not just a flat bullet list that disappears once a
-// check is clean.
+// check is clean. kubeconform is deliberately absent: its two passes share
+// the standalone "Kubeconform" section instead (see ComposeKubeconformSection).
 func ComposeLintingSection(outcomes []CheckOutcome, reports map[string]string, binaryName string) ReportSection {
 	byName := make(map[string]CheckOutcome, len(outcomes))
 	for _, o := range outcomes {
 		byName[o.Name] = o
 	}
-	order := []string{"markdownlint", "prettier", "shellcheck", "golangci", "kubeconform"}
+	order := []string{"markdownlint", "prettier", "shellcheck", "golangci"}
 	children := make([]ReportSection, 0, len(order))
 	for _, name := range order {
 		children = append(children, composeCheckChild(name, byName, reports, binaryName))
@@ -1146,27 +1147,107 @@ func ComposeKyvernoSection(body string) ReportSection {
 	return ReportSection{Name: "Kyverno Policies", Status: StatusError, Body: body}
 }
 
-// SectionKubeconformRendered is the report-section name for the rendered
-// schema-validation pass, shared by its producer
-// (ComposeKubeconformRenderedSection), its blocking ErrorInSection call
-// site (phases.go), and the PR comment whitelist (pkg/pipeline). The bug
-// this guards is exactly that producer/consumer pair drifting apart, so
-// every reference uses this constant instead of spelling the literal.
-const SectionKubeconformRendered = "Kubeconform (Rendered)"
+// SectionKubeconform is the report-section name for kubeconform schema
+// validation, shared by both schema passes' producers
+// (ComposeKubeconformSection's callers in phases.go), their blocking
+// ErrorInSection call sites, and the PR comment whitelist (pkg/pipeline).
+// The bug behind PR #391 was exactly a producer/consumer pair drifting
+// apart, so every reference uses this constant instead of spelling the
+// literal.
+const SectionKubeconform = "Kubeconform"
 
-// ComposeKubeconformRenderedSection renders schema-validation results over the
-// AVP/Helm-rendered overlay output (see validateRenderedOverlays). Invalid/error
-// counts gate with ❌; otherwise it passes with a compact summary. Non-manifest
-// skips surface as an informational note so they're never silent.
-func ComposeKubeconformRenderedSection(res *kubeconform.Result) ReportSection {
-	const name = SectionKubeconformRendered
+// KubeconformSectionOptions is the input to ComposeKubeconformSection.
+type KubeconformSectionOptions struct {
+	// Raw is the raw pass result (changed YAML files not covered by a
+	// rendered overlay - see runLintAndStaticChecks' raw pass), or nil when
+	// the raw pass did not run.
+	Raw *kubeconform.Result
+	// Rendered is the post-build pass result over the AVP/Helm-rendered
+	// overlay output (see validateRenderedOverlays), or nil when it did not
+	// run (--lint-only, no overlay rendered, or the step disabled).
+	Rendered *kubeconform.Result
+	// Disabled reports that --disable-checks kubeconform silenced both
+	// passes; the section then renders a single "Disabled." child instead of
+	// vanishing silently (matching how disabled lint steps stay visible in
+	// Linting).
+	Disabled bool
+	// RenderedNotRun is the caller-supplied reason the rendered pass did
+	// not run, shown as the "Rendered overlays" child's summary when
+	// Rendered is nil. The caller knows which case it is (under --lint-only
+	// the Build YAML phase never ran at all, so "no rendered overlays to
+	// validate" would be factually wrong there) - the composer does not.
+	RenderedNotRun string
+}
+
+// ComposeKubeconformSection renders the single top-level Kubeconform section
+// combining both kubeconform schema-validation passes (see
+// KubeconformSectionOptions). Each pass renders as its own nested
+// sub-dropdown so a failure is attributable to exactly one pass; the parent's
+// status inherits the worst pass (composeParentFromChildren). Previously the
+// raw pass surfaced as a "Linting → Kubeconform" sub-check while the
+// rendered pass was a separate "Kubeconform (Rendered)" top-level section -
+// two headings for one tool, and both ❌ at once when a changeset broke
+// schemas in both passes.
+func ComposeKubeconformSection(opts KubeconformSectionOptions) ReportSection {
+	if opts.Disabled {
+		return composeParentFromChildren(SectionKubeconform, []ReportSection{
+			{Name: SectionKubeconform, Status: StatusPassed, Summary: "Disabled (--disable-checks kubeconform)."},
+		})
+	}
+	renderedNotRun := opts.RenderedNotRun
+	if renderedNotRun == "" {
+		renderedNotRun = "Not run (no rendered overlays to validate)."
+	}
+	return composeParentFromChildren(SectionKubeconform, []ReportSection{
+		composeKubeconformPassChild("Raw files", opts.Raw, "Not run."),
+		composeKubeconformPassChild("Rendered overlays", opts.Rendered, renderedNotRun),
+	})
+}
+
+// kubeconformRawFailureResult synthesizes a failing Result for a tool-level
+// raw-pass failure (kubeconform.ValidateFiles returned an error before any
+// per-file validation could run). Returning it as an errored Result makes
+// the "Raw files" child render ❌ with the cause instead of claiming "Not
+// run." - a pass that could not check must never be indistinguishable from
+// one that legitimately skipped (the same convention as the lint CLI
+// wrappers' hard-fail on a missing binary).
+func kubeconformRawFailureResult(err error) *kubeconform.Result {
+	return &kubeconform.Result{
+		Errors: 1,
+		Details: []kubeconform.FileResult{{
+			Filename: "(raw pass)",
+			Status:   "error",
+			Errors:   []string{err.Error()},
+		}},
+	}
+}
+
+// composeKubeconformPassChild renders one kubeconform pass as a nested
+// sub-dropdown. Invalid/error counts gate with ❌ (body carries the pass'
+// summary in a code fence); otherwise it passes with the compact summary,
+// and non-manifest skips surface as an informational note so they're never
+// silent. A nil result (the pass didn't run) renders as a non-failing
+// "Not run" child with the caller-supplied reason.
+func composeKubeconformPassChild(name string, res *kubeconform.Result, notRunSummary string) ReportSection {
 	if res == nil {
-		return ReportSection{Name: name, Status: StatusPassed, Body: "No rendered overlays to validate."}
+		return ReportSection{Name: name, Status: StatusPassed, Summary: notRunSummary}
 	}
 	if res.Invalid > 0 || res.Errors > 0 {
-		return ReportSection{Name: name, Status: StatusError, Body: res.Summary()}
+		return ReportSection{
+			Name:   name,
+			Status: StatusError,
+			Body:   "```\n" + truncateDetails(res.Summary(), 4000) + "\n```",
+		}
 	}
-	return ReportSection{Name: name, Status: StatusPassed, Summary: res.Summary()}
+	summary := res.Summary()
+	if len(res.SkippedNonManifest) > 0 {
+		// ℹ️ (not plain ✅) when non-manifest YAML was skipped, matching the
+		// pre-unification raw lint step's StatusInfo rollup: the skip is
+		// surfaced, never silent, but never blocking. The file list is
+		// already part of res.Summary() - no extra note needed here.
+		return ReportSection{Name: name, Status: StatusInfo, Summary: summary}
+	}
+	return ReportSection{Name: name, Status: StatusPassed, Summary: summary}
 }
 
 // ComposeCINotesSection renders CI notes. Purely informational (build

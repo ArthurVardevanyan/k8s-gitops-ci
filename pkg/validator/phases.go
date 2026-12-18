@@ -383,8 +383,28 @@ func runLintAndStaticChecks(changed []string, opts Options, res *Result, log *lo
 		lintMu.Unlock()
 	}
 
+	// kubeconform runs concurrently with the other lint steps but no longer
+	// feeds the Linting section: its raw result is stashed here and, together
+	// with the post-build pass' result (carried on res.RenderedKubeconform),
+	// composed into the single standalone "Kubeconform" section after
+	// lintWg.Wait() below - one heading for the tool instead of the previous
+	// "Linting → Kubeconform" sub-check plus a separate "Kubeconform
+	// (Rendered)" top-level section. The shared lintWg keeps it concurrent
+	// with the other linters; only the report aggregation changed.
+	var kubeconformDisabled bool
+	var rawKubeconform *kubeconform.Result
 	if stepEnabled(stepKubeconform, disabled, enabled) {
-		runLintStep("kubeconform", func(sl *logger.ScopedLogger, elapsed func() time.Duration) lintStepResult {
+		lintWg.Add(1)
+		go func() {
+			defer lintWg.Done()
+			start := time.Now()
+			elapsed := func() time.Duration { return time.Since(start) }
+			sl := log.Scope()
+			// Deferred (not inline at the end) so buffered output survives a
+			// panic in the filtering/coverage helpers below; Flush is
+			// idempotent (it drains the buffer), so there is no double-print
+			// risk.
+			defer sl.Flush()
 			yamlFiles := changeset.FilterByExtension(changed, ".yaml", ".yml")
 			// Scaffold configs/templates are the scaffolding CLI's own input
 			// files, not Kubernetes manifests (no apiVersion/kind), so exclude
@@ -434,29 +454,64 @@ func runLintAndStaticChecks(changed []string, opts Options, res *Result, log *lo
 				}
 				yamlFiles = filesNotCovered(yamlFiles, covered)
 			}
-			if kcRes, err := kubeconform.ValidateFiles(yamlFiles, kcOpts); err == nil && kcRes != nil {
-				if kcRes.Invalid > 0 || kcRes.Errors > 0 {
-					sl.ErrorInSection("Kubeconform", "%s", kcRes.Summary())
-					return lintStepResult{report: kcRes.Summary(), status: StatusError}
-				}
-				if len(kcRes.SkippedNonManifest) > 0 {
-					note := formatSkippedNonManifest(kcRes.SkippedNonManifest)
+			var kcRes *kubeconform.Result
+			// A tool-level failure (only kubeconform validator construction
+			// can fail here) must never masquerade as a clean run or a
+			// legitimate skip: record it as blocking (the same "didn't
+			// actually check ≠ clean run" convention as every lint-step CLI
+			// wrapper) and synthesize an error-carrying result so the "Raw
+			// files" child renders ❌ with the cause instead of "Not run."
+			r, err := kubeconform.ValidateFiles(yamlFiles, kcOpts)
+			if err != nil {
+				sl.ErrorInSection(SectionKubeconform, "kubeconform raw pass failed: %s", err)
+				kcRes = kubeconformRawFailureResult(err)
+			} else if r != nil {
+				switch {
+				case r.Invalid > 0 || r.Errors > 0:
+					sl.ErrorInSection(SectionKubeconform, "%s", r.Summary())
+				case len(r.SkippedNonManifest) > 0:
+					note := formatSkippedNonManifest(r.SkippedNonManifest)
 					sl.Info("kubeconform: passed (%s); %s", elapsed().Round(time.Millisecond), note)
-					return lintStepResult{status: StatusInfo, note: note}
+				default:
+					sl.Info("kubeconform: passed (%s)", elapsed().Round(time.Millisecond))
 				}
-				sl.Info("kubeconform: passed (%s)", elapsed().Round(time.Millisecond))
+				kcRes = r
 			}
-			return lintStepResult{status: StatusPassed}
-		})
+			// Timing stays under the Linting phase on purpose: the raw pass
+			// runs concurrently inside the lint phase's wall time (only the
+			// report section moved to the standalone Kubeconform heading).
+			tc.RecordStep("Linting", "kubeconform", time.Since(start))
+			lintMu.Lock()
+			rawKubeconform = kcRes
+			lintMu.Unlock()
+		}()
 	} else {
-		lintMu.Lock()
-		lintOutcomes = append(lintOutcomes, CheckOutcome{Name: "kubeconform", Status: StatusPassed, Skipped: true, Note: "Disabled."})
-		lintMu.Unlock()
+		kubeconformDisabled = true
 	}
 
 	lintWg.Wait()
 
 	res.Sections = append(res.Sections, ComposeLintingSection(lintOutcomes, lintReports, opts.Providers.BinaryName()))
+
+	// The combined Kubeconform section: this phase's raw result plus the
+	// post-build pass' result stashed by runBuildAndPostBuild (RunAll runs
+	// that phase before this one, so it's always present in non-lint-only
+	// runs when the rendered pass ran; nil under --lint-only otherwise).
+	lintMu.Lock()
+	rawKC := rawKubeconform
+	lintMu.Unlock()
+	renderedNotRun := "Not run (no rendered overlays to validate)."
+	if opts.LintOnly {
+		// The Build YAML phase never ran at all, so this run has no rendered
+		// output by construction - not because the changeset lacked overlays.
+		renderedNotRun = "Not run (--lint-only: no Build YAML phase, nothing rendered to validate)."
+	}
+	res.Sections = append(res.Sections, ComposeKubeconformSection(KubeconformSectionOptions{
+		Raw:            rawKC,
+		Rendered:       res.RenderedKubeconform,
+		Disabled:       kubeconformDisabled,
+		RenderedNotRun: renderedNotRun,
+	}))
 	tc.Record("Linting", time.Since(lintStart), true)
 
 	// ── static checks ────────────────────────────────────────────────────────
@@ -867,11 +922,14 @@ func runBuildAndPostBuild(changed []string, opts Options, res *Result, log *logg
 
 	// Schema-validation over the AVP/Helm-rendered overlay output (the same
 	// bytes Kyverno/NAD consume above). This is the authoritative pass for
-	// changed manifests that live inside an overlay - the raw Linting
-	// "Kubeconform" sub-check excludes those files (see runLintAndStaticChecks)
-	// so each manifest is schema-validated exactly once, and here we validate
-	// what actually deploys (AVP placeholders resolved, Helm charts rendered)
-	// rather than raw source. Only emitted when at least one overlay rendered.
+	// changed manifests that live inside an overlay - the raw kubeconform
+	// pass excludes those files (see runLintAndStaticChecks) so each manifest
+	// is schema-validated exactly once, and here we validate what actually
+	// deploys (AVP placeholders resolved, Helm charts rendered) rather than
+	// raw source. The result is stashed on res for the combined "Kubeconform"
+	// section that runLintAndStaticChecks composes after the lint phase (the
+	// only point both passes' results exist); it is not a section of its own
+	// here anymore.
 	// Schema extraction for CEL validation: extract once (when opts.SchemaDir
 	// is not provided) so the rendered + raw CEL passes share the same
 	// directory key and CompileRulesCached actually deduplicates work.
@@ -886,20 +944,21 @@ func runBuildAndPostBuild(changed []string, opts Options, res *Result, log *logg
 	}
 
 	if len(renderedOverlays) > 0 {
-		// Same step ID as the raw linting pass, so `--disable-checks
+		// Same step ID as the raw pass, so `--disable-checks
 		// kubeconform` silences both passes (the only opt-out for schema
 		// noise from a schema pin that lags a consumer's operators).
 		if stepEnabled(stepKubeconform, disabled, enabled) {
 			kcOpts, kcCleanup := kubeconformSchemaOpts(opts)
 			renderedKc := validateRenderedOverlays(renderedOverlays, kcOpts, Workers(opts))
 			kcCleanup()
-			// Always visible on the console (even on a clean pass - the report
-			// section for this pass is only printed when it fails), mirroring how
-			// the raw kubeconform "passed" line is always shown.
+			// Always visible on the console (even on a clean pass - the
+			// combined report section only renders a failure body when a
+			// pass fails), mirroring how the raw kubeconform "passed" line
+			// is always shown.
 			log.Info("kubeconform (rendered): %s", renderedKc.Summary())
-			res.Sections = append(res.Sections, ComposeKubeconformRenderedSection(renderedKc))
+			res.RenderedKubeconform = renderedKc
 			if renderedKc.Invalid > 0 || renderedKc.Errors > 0 {
-				log.ErrorInSection(SectionKubeconformRendered, "%s", renderedKc.Summary())
+				log.ErrorInSection(SectionKubeconform, "%s", renderedKc.Summary())
 			}
 		}
 

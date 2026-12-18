@@ -218,8 +218,9 @@ Kustomize-only, unconditionally, via `overlay.RenderKustomize` directly:
 `pkg/ghostpatch/ghostpatch.go`'s patch-vs-base drift detection (structural,
 unaffected by secret placeholders either way). kubeconform no longer renders
 on its own at all - it consumes this phase's already-rendered, AVP-resolved
-and Helm-inclusive output for its schema-validation pass (see "Kubeconform
-(Rendered)" under Validation Steps), so it validates what actually deploys.
+and Helm-inclusive output for its schema-validation pass (see the rendered
+pass under [`kubeconform`](#kubeconform)), so it validates what actually
+deploys.
 The `placeholder` check (registered with
 `placeholder.Options{CheckAVP: false}`) deliberately does **not** flag
 AVP-scheme tokens (`<path:...>`, `<vault:...>`, `<aws:...>`, `<gcp:...>`)
@@ -330,36 +331,53 @@ Checks Go file formatting and runs golangci-lint.
 
 #### `kubeconform`
 
-Schema-validation runs in two complementary passes:
+Schema-validation runs in two complementary passes. Both passes report under
+**one** top-level PR-comment section ("Kubeconform", `SectionKubeconform`)
+with a "Raw files" / "Rendered overlays" sub-dropdown each, so a failure is
+attributable to exactly one pass instead of the raw result surfacing as a
+"Linting → Kubeconform" sub-check while the rendered result was a separate
+"Kubeconform (Rendered)" section (two headings for one tool):
 
-- **Raw (Linting → Kubeconform):** changed YAML files that are **not** part of a
-  scoped overlay's build chain **and whose documents don't appear in the
-  overlay's rendered output** are validated from source. Files inside an
-  affected overlay (its overlay dir, its app `base/`, referenced components)
-  are **excluded here** only when their YAML documents (matched on kind+name)
-  actually appear in the rendered output of the affected overlay — if a
-  file is path-related but absent from the render (e.g. a new component whose
-  resources are not included in the render), it falls back to the raw pass so
-  nothing is silently skipped. Excluding files whose docs are present in the
-  render keeps each changed manifest validated by exactly one pass and avoids
-  a raw pass tripping over unresolved AVP placeholders.
-- **Kubeconform (Rendered):** a post-build pass validates the overlays a PR
-  actually affects — the change-scoped set the Build YAML phase resolves
-  (`detectOverlaysForChanges`, so a base/component change resolves to just the
-  overlays that reference it) — from the **already-rendered, AVP-resolved and
-  Helm-inclusive** output the Build YAML phase produced. This validates what
-  actually deploys (Helm charts rendered, AVP placeholders resolved), not raw
-  source, and does so in a bounded worker pool (`validator.Workers`,
+- **Raw:** changed YAML files that are **not** part of a scoped overlay's
+  build chain **and whose documents don't appear in the overlay's rendered
+  output** are validated from source. Files inside an affected overlay (its
+  overlay dir, its app `base/`, referenced components) are **excluded here**
+  only when their YAML documents (matched on kind+name) actually appear in
+  the rendered output of the affected overlay — if a file is path-related
+  but absent from the render (e.g. a new component whose resources are not
+  included in the render), it falls back to the raw pass so nothing is
+  silently skipped. Excluding files whose docs are present in the render
+  keeps each changed manifest validated by exactly one pass and avoids a raw
+  pass tripping over unresolved AVP placeholders.
+- **Rendered:** a post-build pass validates the overlays a PR actually
+  affects — the change-scoped set the Build YAML phase resolves
+  (`detectOverlaysForChanges`, so a base/component change resolves to just
+  the overlays that reference it) — from the **already-rendered, AVP-resolved
+  and Helm-inclusive** output the Build YAML phase produced. This validates
+  what actually deploys (Helm charts rendered, AVP placeholders resolved),
+  not raw source, and does so in a bounded worker pool (`validator.Workers`,
   `runtime.NumCPU()*2`). No overlay is re-rendered for kubeconform; it reuses
   the Build phase's render. Overlays that failed to build were already reported
   as build errors and simply aren't validated here. Invalid or errored
-  manifests in this pass are blocking (the run fails) and the
-  "Kubeconform (Rendered)" section appears in the PR comment. The pass
-  shares the raw pass' step ID, so `--disable-checks kubeconform` silences
-  both passes and the PR-comment section that comes with them.
+  manifests in this pass are blocking (the run fails) and the "Rendered
+  overlays" sub-dropdown of the Kubeconform section shows the failure. The
+  pass shares the raw pass' step ID, so `--disable-checks kubeconform`
+  silences both passes; the Kubeconform section then renders a single
+  "Disabled." note instead of vanishing (never silent).
+- **Tool-level raw-pass failures are blocking:** when the raw pass cannot
+  even run (e.g. the kubeconform validator fails to construct), the error is
+  recorded against the Kubeconform section (failing the run) and synthesized
+  into an errored result so the "Raw files" sub-dropdown shows the cause
+  instead of a misleading "Not run." — a pass that never checked anything is
+  never indistinguishable from a legitimate skip (the same convention as the
+  lint CLI wrappers' hard-fail on a missing binary).
 
 Under `--lint-only` (no Build YAML phase), only the **raw** pass runs — there
-is no rendered output to validate.
+is no rendered output to validate, and the "Rendered overlays" sub-dropdown
+says so precisely ("Not run (--lint-only: no Build YAML phase, nothing
+rendered to validate).") rather than the generic "no rendered overlays"
+reason (which would be factually wrong when the changeset does touch
+overlays).
 
 - **Package:** `pkg/lint/kubeconform`
 - **Helm chart templates excluded:** raw files under a chart's `templates/`
@@ -399,8 +417,8 @@ is no rendered output to validate.
   non-manifests too). This applies **only to the raw path**: content
   rendered from a kustomize/helm app is always validated strictly, so a
   real manifest that loses its header inside an app still fails. Skips are
-  surfaced as a non-blocking **ℹ️** note in the Linting → Kubeconform
-  sub-check (and in `--dir`/standalone summary output) — never silent — so
+  surfaced as a non-blocking **ℹ️** note in the Kubeconform section's "Raw
+  files" sub-dropdown (and in `--dir`/standalone summary output) — never silent — so
   a genuinely header-less manifest in a flat directory stays visible for a
   human to catch. This is the content-aware complement to the
   unconditional `convention.KnownNonManifestFiles` basename fast-path (`Taskfile.yml`,
@@ -2052,8 +2070,9 @@ status icons). In short: one PR comment, each top-level section a
 collapsible `<details>` block - PR Checks (whose title/unsigned-commits/
 pr-checklist sub-items are gateable via `--disable-checks`; see
 [Validation Steps](#validation-steps) above), Linting, Static Checks,
-Kustomize Build, Kubeconform (Rendered) (when a rendered overlay exists and
-the `kubeconform` step is enabled),
+Kustomize Build, Kubeconform (combining the raw and rendered schema passes
+into one section - always present, showing "Not run."/"Disabled." per pass
+when either didn't run),
 Scaffold Validation, Scaffold Drift Protection,
 Resource Compliance, and CI Notes, plus NetworkAttachmentDefinition
 Validation when a NAD is present in the rendered-overlay chain and Kyverno

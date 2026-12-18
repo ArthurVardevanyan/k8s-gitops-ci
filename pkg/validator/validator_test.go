@@ -230,14 +230,17 @@ func TestRunAll_RecordsBuildPhaseTimingWhenNotLintOnly(t *testing.T) {
 }
 
 // TestRunAll_LintingAndStaticChecksRunInParallel guards the Phase 2
-// parallelization of runLintAndStaticChecks: the 5 linters and remaining
-// static checks (config-sort/startingCSV/scaffold table) fan out across
-// goroutines instead of running one at a time, so both phases must be
-// recorded as parallel ("parallel" mode, not "seq") and each individual
-// linter/check must show up as an indented sub-step under its parent phase
-// in the timing table. large-file/YAML-syntax are their own standalone,
-// sequential top-level phases (matching a downstream fork's equivalent
-// phase breakdown - see docs/DEVELOPMENT.md), not sub-steps of either.
+// parallelization of runLintAndStaticChecks: the 4 linters, the kubeconform
+// raw pass, and the remaining static checks (config-sort/startingCSV/scaffold
+// table) fan out across goroutines instead of running one at a time, so both
+// phases must be recorded as parallel ("parallel" mode, not "seq") and each
+// individual linter/check must show up as an indented sub-step under its
+// parent phase in the timing table. large-file/YAML-syntax are their own
+// standalone, sequential top-level phases (matching a downstream fork's
+// equivalent phase breakdown - see docs/DEVELOPMENT.md), not sub-steps of
+// either. The kubeconform raw pass times under Linting even though its
+// findings compose the standalone Kubeconform report section: timing tracks
+// the phase's wall time, not the report grouping.
 func TestRunAll_LintingAndStaticChecksRunInParallel(t *testing.T) {
 	d := t.TempDir()
 	mustWrite(t, filepath.Join(d, "a.yaml"), "kind: Pod\n")
