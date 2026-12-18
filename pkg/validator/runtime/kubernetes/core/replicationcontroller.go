@@ -60,7 +60,9 @@ func rcFinding(c runtime.Check, name, path, message, value string) runtime.Findi
 
 // replicationControllerReplicasInvalidCheck verifies spec.replicas is present
 // and non-negative.
-// Source: k8s.io/kubernetes/pkg/apis/core/validation/validation.go
+// Source: k8s.io/kubernetes/pkg/apis/core/v1/zz_generated.validations.go
+// (the +k8s:minimum=0 marker on the field, enforced by the generated
+// Validate_ReplicationControllerSpec; see the UpstreamRef note for the history)
 type replicationControllerReplicasInvalidCheck struct{ runtime.Meta }
 
 func newReplicationControllerReplicasInvalidCheck() replicationControllerReplicasInvalidCheck {
@@ -144,7 +146,9 @@ func (c replicationControllerSelectorInvalidCheck) Run(data []byte, source strin
 
 // replicationControllerMinReadySecondsInvalidCheck verifies
 // spec.minReadySeconds is non-negative.
-// Source: k8s.io/kubernetes/pkg/apis/core/validation/validation.go
+// Source: k8s.io/kubernetes/pkg/apis/core/v1/zz_generated.validations.go
+// (the +k8s:minimum=0 marker on the field, enforced by the generated
+// Validate_ReplicationControllerSpec; see the UpstreamRef note for the history)
 type replicationControllerMinReadySecondsInvalidCheck struct{ runtime.Meta }
 
 func newReplicationControllerMinReadySecondsInvalidCheck() replicationControllerMinReadySecondsInvalidCheck {
