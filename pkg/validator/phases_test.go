@@ -307,6 +307,16 @@ func TestRunAll_MarkdownlintDisabledSkipsCheck(t *testing.T) {
 	}
 }
 
+// sectionByName returns the first top-level section with the given name.
+func sectionByName(sections []ReportSection, name string) (ReportSection, bool) {
+	for _, s := range sections {
+		if s.Name == name {
+			return s, true
+		}
+	}
+	return ReportSection{}, false
+}
+
 // TestRunAll_KubeconformDisabledSkipsCheck guards that kubeconform, like
 // every other lint step, actually honors --disable-checks kubeconform.
 // kubeconform previously had no stepEnabled gate at all in phases.go - the
@@ -328,20 +338,17 @@ func TestRunAll_KubeconformDisabledSkipsCheck(t *testing.T) {
 	if res.Logger != nil && res.Logger.HasFailures() {
 		t.Error("expected --disable-checks kubeconform to skip the check entirely, not fail")
 	}
-	var lint, kc ReportSection
+	lint, ok := sectionByName(res.Sections, "Linting")
+	if !ok {
+		t.Fatal("expected a Linting section")
+	}
+	if !strings.Contains(lint.Body, "Disabled (--disable-checks kubeconform)") {
+		t.Errorf("expected the Linting section to show the Kubeconform child as Disabled (never silent), got:\n%s", lint.Body)
+	}
 	for _, s := range res.Sections {
-		switch s.Name {
-		case "Linting":
-			lint = s
-		case SectionKubeconform:
-			kc = s
+		if s.Name == SectionKubeconform {
+			t.Errorf("expected no top-level %q section anymore (it nests under Linting), got: %+v", SectionKubeconform, s)
 		}
-	}
-	if strings.Contains(lint.Body, "Kubeconform") {
-		t.Errorf("expected kubeconform to no longer render as a Linting sub-check, got:\n%s", lint.Body)
-	}
-	if !strings.Contains(kc.Body, "Disabled") {
-		t.Errorf("expected the Kubeconform section to show the step as Disabled (never silent), got:\n%+v", kc)
 	}
 }
 
@@ -405,14 +412,12 @@ func TestRunAll_KubeconformSkipsNonManifestFlatYAML(t *testing.T) {
 	if res.Logger != nil && res.Logger.HasFailures() {
 		t.Errorf("expected flat non-manifest YAML to be skipped by kubeconform, not fail")
 	}
-	var kc ReportSection
-	for _, s := range res.Sections {
-		if s.Name == SectionKubeconform {
-			kc = s
-		}
+	lint, ok := sectionByName(res.Sections, "Linting")
+	if !ok {
+		t.Fatal("expected a Linting section")
 	}
-	if !strings.Contains(kc.Body, "non-manifest") || !strings.Contains(kc.Body, "inventory.yml") {
-		t.Errorf("expected the Kubeconform section to surface skipped non-manifest files, got:\n%s", kc.Body)
+	if !strings.Contains(lint.Body, "non-manifest") || !strings.Contains(lint.Body, "inventory.yml") {
+		t.Errorf("expected the Linting section (Kubeconform child) to surface skipped non-manifest files, got:\n%s", lint.Body)
 	}
 }
 
