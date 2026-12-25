@@ -5,7 +5,7 @@ go 1.27.5
 require (
 	cel.dev/cel-go v0.33.5
 	github.com/containernetworking/cni v1.3.1
-	github.com/ovn-kubernetes/ovn-kubernetes/go-controller v0.0.0-20261218140327-ae46d3431bf0
+	github.com/ovn-kubernetes/ovn-kubernetes/go-controller v0.0.0-20261224214424-06ac3e538c58
 	github.com/robfig/cron/v3 v3.0.1
 	github.com/yannh/kubeconform v0.8.0
 	golang.org/x/mod v0.44.0
