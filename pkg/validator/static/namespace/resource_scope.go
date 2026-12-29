@@ -838,6 +838,7 @@ var resourceScope = map[string]bool{
 	"samples.operator.openshift.io/Config":                                       true,
 	"scheduling.k8s.io/PriorityClass":                                            true,
 	"search.open-cluster-management.io/Search":                                   true,
+	"secrets-management.openshift.io/SecretsManagementConfig":                    true,
 	"secrets-store.csi.x-k8s.io/SecretProviderClass":                             false,
 	"secrets-store.csi.x-k8s.io/SecretProviderClassPodStatus":                    false,
 	"secscan.quay.redhat.com/ImageManifestVuln":                                  false,
