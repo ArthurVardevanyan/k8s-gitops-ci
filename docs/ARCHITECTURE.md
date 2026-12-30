@@ -239,3 +239,4 @@ maintainable file-size bounds.
 | Embedded kubeconform schemas / Kyverno policies, how an org supplies its own   | [SCHEMAS.md](SCHEMAS.md)                                   |
 | Build/test/lint commands, repo structure, design conventions                   | [DEVELOPMENT.md](DEVELOPMENT.md)                           |
 | Local usage, reproduce a CI failure, linter/subcommand walkthrough             | [USAGE.md](USAGE.md#local-usage)                           |
+| Historical evolution of the CI (Bash → Tekton → Go), thematic changelog        | [../CHANGELOG.md](../CHANGELOG.md)                         |
