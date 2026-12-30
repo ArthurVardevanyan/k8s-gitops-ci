@@ -19,7 +19,7 @@
 ## Overview
 
 This document traces the evolution of the CI process that became `k8s-gitops-ci`:
-from per-app Bash `test.sh` scripts in the homelab monorepo (December 2022),
+from per-app Bash `test.sh` scripts in the downstream monorepo (December 2022),
 through the Tekton Pipelines-as-Code era, the `test-utils.sh` peak, and the Go
 rewrite, up to the standalone, org-agnostic engine this repository has been
 since July 2026. Earlier eras describe the process before this repository
