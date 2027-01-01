@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"strings"
@@ -15,13 +16,19 @@ var ErrCLINotFound = errors.New("prettier not found in PATH")
 // DefaultArgs are passed to prettier.
 var DefaultArgs = []string{"--check", "--ignore-unknown"}
 
-// Filter returns files prettier can format (non-binary, known extensions).
+// Filter returns files prettier can format (non-binary, known extensions)
+// that still exist on disk. Deleted files appear in changed-file lists but
+// cannot be checked; passing them to prettier makes it exit non-zero with
+// "No files matching the pattern were found".
 func Filter(files []string) []string {
 	var out []string
 	for _, f := range files {
 		ext := strings.ToLower(filepath.Ext(f))
 		switch ext {
 		case ".yaml", ".yml", ".json", ".md", ".markdown", ".ts", ".tsx", ".js", ".jsx", ".html", ".css", ".scss":
+			if _, err := os.Stat(f); err != nil {
+				continue
+			}
 			out = append(out, f)
 		}
 	}

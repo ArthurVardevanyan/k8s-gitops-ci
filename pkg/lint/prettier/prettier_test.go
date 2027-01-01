@@ -9,10 +9,41 @@ import (
 )
 
 func TestFilter(t *testing.T) {
-	in := []string{"a.yaml", "b.go", "c.json", "d.md"}
+	dir := t.TempDir()
+	files := []string{"a.yaml", "b.go", "c.json", "d.md"}
+	for _, name := range files {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	in := []string{
+		filepath.Join(dir, "a.yaml"),
+		filepath.Join(dir, "b.go"),
+		filepath.Join(dir, "c.json"),
+		filepath.Join(dir, "d.md"),
+	}
 	out := Filter(in)
 	if len(out) != 3 {
 		t.Fatalf("expected 3 prettier files, got %d", len(out))
+	}
+}
+
+func TestFilter_SkipsMissingFiles(t *testing.T) {
+	dir := t.TempDir()
+	missing := filepath.Join(dir, "deleted.yaml")
+	if err := os.WriteFile(missing, []byte("---\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(missing); err != nil {
+		t.Fatal(err)
+	}
+	existing := filepath.Join(dir, "exists.json")
+	if err := os.WriteFile(existing, []byte("{}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out := Filter([]string{missing, existing})
+	if len(out) != 1 || out[0] != existing {
+		t.Errorf("expected only the existing file, got %q", out)
 	}
 }
 
